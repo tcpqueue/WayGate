@@ -1,0 +1,7 @@
+{
+ "luci-app-waygate": {
+  "description":"WayGate network administration",
+  "read":{"ubus":{"waygate":["status"]}},
+  "write":{"ubus":{"waygate":["plan","apply","rollback","join","settings","ping","netcheck","pause","resume"]}}
+ }
+}

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="230" viewBox="0 0 1280 230" role="img" aria-labelledby="heading desc">
+ <title id="heading">WayGate</title><desc id="desc">Network management for OpenWrt and LuCI. A ring of Tailscale devices with WireGuard branch subnets.</desc>
+ <defs>
+  <linearGradient id="bg"><stop stop-color="#101f36"/><stop offset="1" stop-color="#112d53"/></linearGradient>
+  <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#89b6e8" opacity=".25"/></pattern>
+  <g id="dot"><circle r="10" fill="#193f74" stroke="#73b2ff" stroke-width="1.6"/><circle r="4" fill="#acd7ff"/></g>
+  <g id="edge"><rect x="-23" y="-11" width="46" height="22" rx="6" fill="#123b51" stroke="#4ad5c4" stroke-width="1.5"/><circle cx="-13" r="2.6" fill="#53e5cb"/><path d="M-5 0H13" stroke="#5bbbbf" stroke-width="2"/></g>
+  <g id="net"><path d="M-31 0H0" stroke="#58dcce" stroke-width="1.9"/><circle r="4" fill="#58dcce"/></g>
+ </defs>
+ <rect width="1280" height="230" rx="16" fill="url(#bg)"/>
+ <rect x="505" y="8" width="760" height="213" fill="url(#grid)"/>
+ <g font-family="Segoe UI,Arial,sans-serif">
+  <text x="62" y="50" font-weight="600" font-size="14" fill="#85a5cd" letter-spacing="3">OPENWRT  /  LUCI</text>
+  <g transform="translate(59 79) scale(1.75)"><path d="M2 10h8l7 15L25 8h8L20 34h-7z" fill="#36dbca"/><path d="M17 10h7l6 12 6-12h4L31 32h-4z" fill="#50a9ff"/></g>
+  <text x="143" y="137" font-size="68" font-weight="700" letter-spacing="-2.5" fill="#fff">WayGate</text>
+  <text x="62" y="187" font-size="20" letter-spacing=".7" fill="#c1d6ef">Headscale<tspan dx="16" fill="#4b82b9">/</tspan><tspan dx="16">Tailscale</tspan><tspan dx="16" fill="#4b82b9">/</tspan><tspan dx="16">WireGuard</tspan></text>
+ </g>
+ <g transform="translate(815 115)">
+  <circle r="91" fill="#1c4879" fill-opacity=".36" stroke="#457ab9" stroke-width="1.4"/>
+  <circle r="135" fill="none" stroke="#568dde" stroke-opacity=".26"/>
+  <path d="M-91 0H91M-45.5 -78.81L45.5 78.81M-45.5 78.81L45.5 -78.81" fill="none" stroke="#73afff" stroke-width="1.7" stroke-dasharray="5 5"/>
+  <path d="M-91 0H-134Q-146 0 -146 -12V-17Q-146 -29 -158 -29H-210M-134 0Q-146 0 -146 12V17Q-146 29 -158 29H-210M-45.5 78.81H-146" stroke="#5c9dee" fill="none" stroke-width="1.9"/>
+  <g fill="#89bcff"><circle cx="-210" cy="-29" r="4"/><circle cx="-210" cy="29" r="4"/><circle cx="-146" cy="78.81" r="4"/></g>
+  <use href="#dot" x="-91"/><use href="#dot" x="-45.5" y="-78.81"/><use href="#dot" x="45.5" y="-78.81"/><use href="#dot" x="-45.5" y="78.81"/><use href="#dot" x="45.5" y="78.81"/>
+  <circle r="36" fill="#17365b" stroke="#4e8cec" stroke-width="1.5"/>
+  <circle r="28" fill="#2264df"/>
+  <g stroke="#fff" fill="none" stroke-width="2"><rect x="-13" y="-12" width="26" height="9" rx="2.5"/><rect x="-13" y="3" width="26" height="9" rx="2.5"/><path d="M-9 -7.5H-5M-9 7.5H-5"/></g>
+  <path d="M91 0H240M149 0C191 0 165 -65 209 -65H240M149 0C191 0 165 65 209 65H240M260 0H338M260 65H338M260 -65H292Q304 -65 304 -77Q304 -86 316 -86H342M292 -65Q304 -65 304 -53Q304 -44 316 -44H342" fill="none" stroke="#45c9bd" stroke-width="2"/>
+  <rect x="74" y="-17" width="34" height="34" rx="10" fill="#194c89" stroke="#7fbbff" stroke-width="1.6"/>
+  <path d="M80 -4H101L96 -9M102 4H81L86 9" stroke="#d5ebff" fill="none" stroke-width="2" stroke-linecap="round"/>
+  <use href="#edge" x="240"/><use href="#edge" x="240" y="-65"/><use href="#edge" x="240" y="65"/>
+  <use href="#net" x="370"/><use href="#net" x="370" y="65"/><use href="#net" x="370" y="-86"/><use href="#net" x="370" y="-44"/>
+ </g>
+</svg>

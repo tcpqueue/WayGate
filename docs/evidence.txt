@@ -1,0 +1,95 @@
+WayGate 0.2.1-r1 | OpenWrt x86_64 | filtered test output
+e164c097bd4a05a043ce511747ab766981eda4c559c5913ce04b44406ae3fe4e  dist/apk/luci-app-waygate-0.2.1-r1-x86_64.apk
+/tmp/luci-app-waygate-0.2.1-r1-aarch64_cortex-a53.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-aarch64_cortex-a72.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-aarch64_cortex-a76.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-aarch64_generic.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_arm1176jzf-s_vfp.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_arm926ej-s.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a15_neon-vfpv4.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a5_vfpv4.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a7.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a7_neon-vfpv4.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a7_vfpv4.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a8_vfpv3.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a9.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a9_neon.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_cortex-a9_vfpv3-d16.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-arm_xscale.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-i386_pentium-mmx.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-i386_pentium4.apk: OK
+/tmp/luci-app-waygate-0.2.1-r1-x86_64.apk: OK
+aarch64_cortex-a53 passed
+aarch64_cortex-a72 passed
+aarch64_cortex-a76 passed
+aarch64_generic passed
+arm_arm1176jzf-s_vfp passed
+arm_arm926ej-s passed
+arm_cortex-a15_neon-vfpv4 passed
+arm_cortex-a5_vfpv4 passed
+arm_cortex-a7 passed
+arm_cortex-a7_neon-vfpv4 passed
+arm_cortex-a7_vfpv4 passed
+arm_cortex-a8_vfpv3 passed
+arm_cortex-a9 passed
+arm_cortex-a9_neon passed
+arm_cortex-a9_vfpv3-d16 passed
+arm_xscale passed
+i386_pentium-mmx passed
+i386_pentium4 passed
+x86_64 passed
+19 packages verified
+(1/1) Upgrading luci-app-waygate (0.2.0-r1 -> 0.2.1-r1)
+UI checks passed: radial layout, pagination, 0-256 peers, subnet details and multi-LAN workflow
+tests/full.sh on 1000 0 package
+LuCI registration passed
+IPv6 WireGuard transit and IPv4 SNAT verified
+ping: local error: message too long, mtu=1280
+HTTP 1000/1000 passed; 1000 MiB each way, SNAT 10.10.10.1, elapsed 13.180834959s
+Rollback verified
+ts -> 192.168.1.9
+ts -> 10.60.2.2
+ts -> 10.60.3.2
+lc -> 100.64.0.2
+lc -> 10.60.2.2
+lc -> 10.60.3.2
+sv -> 100.64.0.2
+sv -> 192.168.1.9
+sv -> 10.60.3.2
+ch -> 100.64.0.2
+ch -> 192.168.1.9
+ch -> 10.60.2.2
+12/12 mesh paths passed
+ts -> 10.60.22.2
+lc -> 10.60.22.2
+ch -> 10.60.22.2
+Second WG LAN verified via Tailscale, local LAN and other branch
+Unallocated subnet and node rejected
+sv -> 10.60.3.2
+ch -> 10.60.2.2
+ch -> 10.60.22.2
+Direct WireGuard mesh tunnel verified
+Two peer routes visible before and after local acceptance
+Live topology: Headscale peer with 2 primary routes, both accepted, WG peer with 2 installed LANs
+Live LuCI reads, ping, relay latency, key generation, plan passed
+LuCI apply, automatic download, wg pubkey, private-key isolation, direct peer config and rollback passed
+tests/full.sh on 1 0 checks
+Static route and stale revision verified
+"存在未提交的 UCI 配置，请完成后再试"
+Uncommitted UCI conflict verified
+One failed fw4 check, automatic recovery verified
+Disable, unpublish and external route preservation verified
+tests/full.sh on 1 0 scale 253
+Testing 253 configured branches
+real	0m1.316s
+Peers: 253, branch routes: 253, Tailscale advertised: 255
+real	0m0.651s
+Scale and rollback passed
+tests/full.sh off 5 0 relay
+Forced relay ping verified
+IPv6 WireGuard transit and IPv4 SNAT verified
+12/12 mesh paths passed
+Second WG LAN verified via Tailscale, local LAN and other branch
+Unallocated subnet and node rejected
+Direct WireGuard mesh tunnel verified
+Two peer routes visible before and after local acceptance

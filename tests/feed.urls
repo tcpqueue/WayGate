@@ -1,0 +1,12 @@
+https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/ip-tiny-6.18.0-r2.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-crypto-lib-chacha20-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-crypto-lib-poly1305-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-crypto-lib-chacha20poly1305-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-crypto-kpp-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-crypto-lib-curve25519-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-udptunnel4-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-udptunnel6-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-wireguard-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/base/wireguard-tools-1.0.20260223-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/kmods/6.12.112-1-b4125196ecec75391093e1e2edeba490/kmod-tun-6.12.112-r1.apk
+https://downloads.openwrt.org/releases/25.12.6/packages/x86_64/packages/tailscale-1.106.4-r2.apk
