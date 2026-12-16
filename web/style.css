@@ -175,3 +175,7 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#35506c;mi
 .choices .pick-device{width:100%;min-height:45px;border:0;border-bottom:1px solid var(--stroke);padding:9px 8px;justify-content:flex-start}
 .choices .pick-device span{overflow:hidden;text-overflow:ellipsis}.choices .pick-device .mono{margin-left:auto;color:var(--muted);font-size:12px}
 @container topology (max-width:470px){.graphbar .cap{gap:3px}.graphbar .cap em{padding:0 4px}.graphbar button[data-do=locate]{width:18px}}
+.node-tools{display:flex;gap:9px;flex-wrap:wrap;padding:14px 20px 18px;border-top:1px solid var(--stroke)}
+.body .node-tools{padding:0;border:0}
+.body textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;font:14px/1.7 monospace;border:1px solid var(--stroke);border-radius:8px;padding:10px;color:inherit;background:white;margin-top:7px}
+.body a{color:#235cc5;font-weight:600;overflow-wrap:anywhere}

@@ -70,7 +70,18 @@ try{
  await click('route:new');await fill('cidr','192.168.8.0/24');await fill('gateway','192.168.1.254');await submit()
  await click('discard');await click('tab:4');await shot('firewall')
  await click('tab:5');await click('restore');await submit()
- await click('tab:2');assert.doesNotMatch(await text('article'),/北京分部/)
+ await click('tab:2')
+ for(const width of [390,1366]){
+  await page.setViewportSize({width,height:900})
+  for(const id of ['routes','exit','policy','dns','daemon','account','logs','firewall']){
+   await click('node:'+id)
+   assert.ok(await page.locator('form').isVisible())
+   assert.equal(await page.evaluate(()=>document.body.scrollWidth),width)
+   if(id==='routes'){await click('addlan:0');assert.match(await page.locator('[name=routes]').inputValue(),/192\.168\.1\.0\/24/)}
+   await click('close')
+  }
+ }
+ assert.doesNotMatch(await text('article'),/北京分部/)
  await click('tab:0');await click('toggle:2');await click('check');await submit()
  await fillSearch()
  async function fillSearch(){await page.locator('#search').fill('深圳');assert.equal(await page.locator('tbody tr').count(),1)}

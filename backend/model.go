@@ -60,35 +60,42 @@ type PeerRoute struct {
 }
 
 type Device struct {
-	Subnets []PeerRoute `json:"subnets,omitempty"`
-	Name    string      `json:"name"`
-	OS      string      `json:"os"`
-	IP      string      `json:"ip"`
-	Online  bool        `json:"online"`
-	Active  bool        `json:"active"`
-	Path    string      `json:"path"`
+	DNSName, LastSeen, Relay, ID string
+	IPs                          []string
+	ExitNodeOption, ExitNode     bool
+	Subnets                      []PeerRoute `json:"subnets,omitempty"`
+	Name                         string      `json:"name"`
+	OS                           string      `json:"os"`
+	IP                           string      `json:"ip"`
+	Online                       bool        `json:"online"`
+	Active                       bool        `json:"active"`
+	Path                         string      `json:"path"`
 }
 type Policy struct {
 	SNAT     bool `json:"snat"`
 	Stateful bool `json:"stateful"`
 }
 type Tail struct {
-	DNS         bool     `json:"dns"`
-	Accept      bool     `json:"accept"`
-	Stateful    bool     `json:"stateful"`
-	Accepted    []string `json:"accepted"`
-	Devices     []Device `json:"devices"`
-	HostCount   int      `json:"total"`
-	OnlineCount int      `json:"online"`
-	Controller  string   `json:"controller"`
-	MTU         int      `json:"mtu"`
-	Ready       bool     `json:"ready"`
-	Running     bool     `json:"running"`
-	IP          string   `json:"ip"`
-	Host        string   `json:"host"`
-	State       string   `json:"state"`
-	Routes      []string `json:"routes"`
-	SNAT        bool     `json:"snat"`
+	NodePrefs
+	ControlURL                          string `json:"-"`
+	Tailnet, Suffix, KeyExpiry, Version string
+	IPs                                 []string
+	DNS                                 bool     `json:"dns"`
+	Accept                              bool     `json:"accept"`
+	Stateful                            bool     `json:"stateful"`
+	Accepted                            []string `json:"accepted"`
+	Devices                             []Device `json:"devices"`
+	HostCount                           int      `json:"total"`
+	OnlineCount                         int      `json:"online"`
+	Controller                          string   `json:"controller"`
+	MTU                                 int      `json:"mtu"`
+	Ready                               bool     `json:"ready"`
+	Running                             bool     `json:"running"`
+	IP                                  string   `json:"ip"`
+	Host                                string   `json:"host"`
+	State                               string   `json:"state"`
+	Routes                              []string `json:"routes"`
+	SNAT                                bool     `json:"snat"`
 }
 type Stats struct {
 	Age int64  `json:"age"`
@@ -101,22 +108,24 @@ type Event struct {
 	OK      bool   `json:"ok"`
 }
 type State struct {
-	Addresses map[string]string `json:"addresses"`
-	Neighbors []string          `json:"neighbors"`
-	LAN       []string          `json:"lan"`
-	Config    Config            `json:"config"`
-	Revision  string            `json:"revision"`
-	Exists    bool              `json:"exists"`
-	Running   bool              `json:"running"`
-	Public    string            `json:"public"`
-	TS        Tail              `json:"ts"`
-	Forward   bool              `json:"forward"`
-	Stats     map[string]Stats  `json:"stats"`
-	Routes    []string          `json:"routes"`
-	Events    []Event           `json:"events"`
-	Restore   bool              `json:"restore"`
-	Zones     []string          `json:"zones"`
-	Block     string            `json:"block"`
+	Service       Service
+	ManagedRoutes []string
+	Addresses     map[string]string `json:"addresses"`
+	Neighbors     []string          `json:"neighbors"`
+	LAN           []string          `json:"lan"`
+	Config        Config            `json:"config"`
+	Revision      string            `json:"revision"`
+	Exists        bool              `json:"exists"`
+	Running       bool              `json:"running"`
+	Public        string            `json:"public"`
+	TS            Tail              `json:"ts"`
+	Forward       bool              `json:"forward"`
+	Stats         map[string]Stats  `json:"stats"`
+	Routes        []string          `json:"routes"`
+	Events        []Event           `json:"events"`
+	Restore       bool              `json:"restore"`
+	Zones         []string          `json:"zones"`
+	Block         string            `json:"block"`
 }
 type Plan struct {
 	Steps    []string `json:"steps"`

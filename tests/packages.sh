@@ -5,7 +5,7 @@ tmp=$(mktemp -d "$PWD/work/apk-test-XXXXXX")
 mkdir -p "$tmp/keys"
 cp dist/waygate.pub.pem "$tmp/keys/release.pem"
 count=0
-for package in dist/apk/luci-app-waygate-0.2.1-r1-*.apk; do
+for package in dist/apk/luci-app-waygate-0.3.0-r1-*.apk; do
  arch=${package##*r1-}
  arch=${arch%.apk}
  data="$tmp/$arch"
@@ -22,7 +22,7 @@ for package in dist/apk/luci-app-waygate-0.2.1-r1-*.apk; do
  arm*) Q=(.tools/usr/bin/qemu-arm-static);;
  *) exit 1;;
  esac
- "${Q[@]}" "$bin" list | jq -e '.status and .join and .apply and .ping and .rollback' >/dev/null
+ "${Q[@]}" "$bin" list | jq -e '.status and .console and .join and .apply and .ping and .rollback' >/dev/null
  echo "$arch passed"
  count=$((count+1))
 done

@@ -119,7 +119,7 @@ function topology(){
 }
 function device(i){
  const n=devices()[i]
- dialog('info','Tailscale 设备',info([['设备',esc(n.name)],['系统',esc(n.os)],['地址',mono(n.ip)],['状态',n.online?pill('在线'):pill('离线','gray')],['数据链路',esc(n.path||'—')]])+(n.subnets?.length?tsSubnets(n):''),'')
+ dialog('info','Tailscale 设备',info([['设备',esc(n.name)],['系统',esc(n.os)],['地址',mono(n.IPs?.join(' · ')||n.ip)],['DNS 名称',mono(n.DNSName||'—')],['最近在线',esc(dateLabel(n.LastSeen))],['DERP',mono(n.Relay||'—')],['出口节点',n.ExitNode?'使用中':n.ExitNodeOption?'可用':'—'],['状态',n.online?pill('在线'):pill('离线','gray')],['数据链路',esc(n.path||'—')]])+(n.subnets?.length?tsSubnets(n):''),'')
 }
 function strategy(){
  let lan=state.lan||[],a=state.ts.accepted||[]
@@ -157,11 +157,86 @@ function wg(){
  let s=state
  return panel('服务端配置',info([['接口状态',s.running?pill('运行中'):pill('未运行','gray')],['托管接口',mono('wgway')],['隧道地址',mono(cfg.address)],['监听端口',mono(cfg.port+' / UDP')],['WireGuard MTU',mono(cfg.mtu)],['Tailscale MTU',mono(state.ts.mtu||'—')],['公网入口',mono(cfg.endpoint||'未填写')],['服务端公钥',s.public?'<div class="pubkey">'+mono(s.public)+small('copykey','复制公钥','copy')+'</div>':'首次启用并应用后生成']]),button('server','编辑服务端','settings-2'))+peerTable(true)
 }
+function nodePanel(){
+ const t=state.ts,svc=state.Service||{}
+ const item=(action,label,icon)=>button('node:'+action,label,icon)
+ const actions=[
+  ...(t.running?[item('routes','发布路由','route'),item('exit','出口节点','globe'),item('policy','访问与中继','shield-check'),item('dns','DNS 策略','network')]:[]),
+  item('daemon','守护进程','settings-2'),item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check'),
+  item('account','账号与连接','user'),item('logs','运行日志','file-text')]
+ return panel('节点管理',info([['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+'<div class="node-tools">'+actions.join('')+'</div>')
+}
+function currentExit(){
+ const t=state.ts
+ return t.AutoExitNode||t.ExitNodeIP||devices().find(n=>n.ExitNode||n.ID&&n.ID===t.ExitNodeID)?.ip||t.ExitNodeID||''
+}
+function dateLabel(s){return !s||s.startsWith('0001')?'—':new Date(s).toLocaleString('zh-CN')}
+const yesno=(label,id,on)=>select(label,id,String(!!on),{true:'启用',false:'关闭'})
+const pair=(a,b)=>'<div class="row">'+a+b+'</div>'
+async function nodeDialog(action){
+ const t=state.ts,s=state.Service||{},id='node:'+action
+ if(action==='logs'){
+  const data=await api('console',{action})
+  return dialog(id,'Tailscale 运行日志','<pre>'+esc(data.lines?.join('\n')||'暂无日志')+'</pre>'+button('node:logs','刷新','refresh-cw'),'')
+ }
+ if(dirty())throw Error('请先处理网络草稿')
+ if(state.block)throw Error(state.block)
+ if(action==='routes'){
+  const locked=state.ManagedRoutes||[]
+  const list=t.routes.filter(r=>!locked.includes(r)&&!r.endsWith('/0'))
+  return dialog(id,'独立发布子网',helper('组网托管 · '+esc(locked.join('、')||'无')+'<br>托管路由会保留。修改发布后，请到控制端批准路由。')+
+  '<label>手动发布的 IPv4 / IPv6 网段<textarea name="routes" rows="5" placeholder="192.168.124.0/24">'+esc(list.join('\n'))+'</textarea><small>每行一个 CIDR，清空将撤销所有手动发布。</small></label>'+
+  '<div class="node-tools">'+(state.lan||[]).map((v,i)=>button('addlan:'+i,esc(v),'plus')).join('')+'</div>','应用路由')
+ }
+ if(action==='exit'){
+  const exits={'':'不使用其他出口'}
+  for(const n of devices().filter(n=>n.ExitNodeOption))exits[n.ip]=n.name+' · '+n.ip+(n.online?'':'（离线）')
+  const active=currentExit()
+  if(active&&!exits[active])exits[active]=active+' · 当前出口不可选，请先清除'
+  return dialog(id,'出口节点',yesno('将本机发布为出口','offer',t.routes.some(r=>r.endsWith('/0')))+select('使用远端出口','exit',active,exits)+yesno('使用远端出口时访问本地 LAN','lan',t.ExitNodeAllowLANAccess)+helper('提供与使用出口互斥。修改默认路由可能影响当前管理连接。发布本机后需在控制端批准。','warning'),'应用出口设置')
+ }
+ if(action==='policy'){
+  return dialog(id,'访问控制与对端中继',pair(yesno('Tailscale SSH','ssh',t.RunSSH),yesno('Web 客户端 · 5252','web',t.RunWebClient))+
+   pair(yesno('阻止入站 · Shields Up','shields',t.ShieldsUp),select('Netfilter','filter',['off','nodivert','on'][t.NetfilterMode??2],{on:'自动管理',nodivert:'仅创建链',off:'关闭'}))+
+   pair(yesno('子网 SNAT','snat',t.snat),yesno('有状态过滤','stateful',t.stateful))+
+   field('Peer Relay · UDP 端口','relay',t.RelayServerPort??'','留空关闭。需要控制端授权和可达的 UDP 端口，不自动开放公网。','type="number" min="0" max="65535"')+
+   helper('SSH、Web 客户端会开放对应的 Tailnet 服务。托管子网时由组网策略控制 SNAT 和有状态过滤。','warning'),'应用访问设置')
+ }
+ if(action==='dns')return dialog(id,'DNS 策略',select('解析方式','dns',s.ForwardDNS?'forward':t.dns?'magic':'off',{off:'系统 DNS',magic:'接受 Tailscale DNS',forward:'dnsmasq 按域转发'})+helper('只转发当前 Tailnet 后缀 '+esc(t.Suffix||'（未提供）')+' 到 100.100.100.100，保留其他上游 DNS。'),'应用 DNS')
+ if(action==='daemon')return dialog(id,'守护进程',pair(field('UDP 监听端口','port',s.Port||41641,'','required type="number" min="1" max="65535"'),select('防火墙后端','backend',s.Backend||'nftables',{nftables:'nftables',iptables:'iptables'}))+
+ field('Tailscale MTU','mtu',s.MTU||0,'0 使用默认值，可指定 1280 至 9000。当前接口 '+esc(t.mtu||'—')+'。','type="number" required min="0" max="9000"')+
+ pair(yesno('开机启动','boot',s.Boot),yesno('低内存 · GOGC=10','lowMemory',s.LowMemory))+pair(yesno('记录标准输出','stdout',s.Stdout),yesno('记录标准错误','stderr',s.Stderr))+
+ helper('更改运行参数会重启服务。MTU 与低内存选项会在兼容的 Tailscale 启动脚本中增删专属环境设置，升级软件包后请复查。','warning'),'保存并应用')
+ if(action==='account'){
+  const actions=t.running?['reauth','logout']:t.state==='Stopped'?['logout']:['login']
+  return dialog(id,'账号与连接','<div class="node-tools">'+actions.concat(['start','restart','stop']).map(a=>button('node:'+a,({login:'浏览器登录',reauth:'重新认证',logout:'注销账号',start:'启动服务',restart:'重启服务',stop:'停止服务'})[a])).join('')+'</div>'+helper('切换账号或控制服务器前请先注销。注销前请先撤销托管路由和 DNS 转发。'),'')
+ }
+ const op={
+ login:['浏览器登录','留空使用官方控制服务器。自建控制服务器需要 HTTPS。'],
+ reauth:['重新认证','向当前控制服务器请求新的授权链接。'],
+ logout:['注销节点','会断开管理连接，需要重新登录。'],
+ start:['启动服务','启动本机 tailscaled。'],stop:['停止服务','会中断所有 Tailscale 连接。'],restart:['重启服务','连接将暂时断开。'],
+ firewall:['自动配置防火墙','绑定 tailscale0，允许 Tailnet 访问路由器及 LAN，允许 LAN 访问 Tailnet。若存在 WAN 区域也允许向 WAN 转发。启用地址伪装和 MSS 修正。请先确认访问策略。'],
+ unfirewall:['撤销自动防火墙','仅移除本插件创建的通用 Tailscale 区域和转发规则。']}[action]
+ if(op)return dialog(id,op[0],(action==='login'?field('控制服务器','server','','','type="url" placeholder="https://controlplane.tailscale.com"'):'')+helper(op[1],'warning'),'确认'+op[0])
+}
+async function submitNode(action,d){
+ if(dirty())throw Error('请先处理网络草稿')
+ const q={action,revision:state.revision}
+ for(const [k,v] of Object.entries(d))q[k]=k==='routes'?v.split(/[\s,，]+/).filter(Boolean):['port','mtu'].includes(k)?Number(v):['true','false'].includes(v)?v==='true':v
+ const data=await api('console',q)
+ if(action==='login'||action==='reauth'){
+  const url=new URL(data)
+  if(url.protocol!=='https:')throw Error('授权地址无效')
+  return dialog('authorization','浏览器授权','<a rel="noopener noreferrer" target="_blank" href="'+esc(url.href)+'">打开授权页面 ↗</a>'+helper('完成登录后关闭此窗口并刷新状态。请勿分享授权链接。'),'')
+ }
+ close();await refresh();notify('节点设置已应用')
+}
 function ts(){
  const t=state.ts
  const tools=t.running?button('settings','客户端设置','settings-2'):t.state==='Stopped'?button('resume','恢复连接','network','primary'):button('join','注册节点','plus','primary')
  const devicesTable=table(['设备','地址','代理子网','操作系统','状态','数据链路','诊断'],devices().map((n,i)=>'<tr><td>'+button('device:'+i,esc(n.name),osIcon(n.os),'link node')+'</td><td>'+mono(n.ip)+'</td><td>'+(n.subnets?.length?button('device:'+i,n.subnets.length+' 个','network','link'):'—')+'</td><td>'+esc(n.os)+'</td><td>'+(n.online?pill('在线'):pill('离线','gray'))+'</td><td>'+esc(n.path)+'</td><td>'+button('ping:'+i,'Ping','activity','link')+'</td></tr>'),'无可见对端')
- return panel('本机客户端',info([['连接状态',t.running?pill('已连接'):pill(esc(t.state),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['Tailscale IP',mono(t.ip||'—')],['子网 SNAT',!t.ready?'未知':t.snat?pill('已启用'):pill('已关闭','gray')],['IPv4 转发',state.forward?pill('已启用'):pill('未启用','amber')],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']]),tools)+
+ return panel('本机客户端',info([['连接状态',t.running?pill('已连接'):pill(esc(t.state),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['Tailscale IP',mono(t.ip||'—')],['子网 SNAT',!t.ready?'未知':t.snat?pill('已启用'):pill('已关闭','gray')],['IPv4 转发',state.forward?pill('已启用'):pill('未启用','amber')],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']]),tools)+nodePanel()+
  panel('对端设备 <em>'+(t.online||0)+' / '+(t.total||0)+'</em>',devicesTable+(t.total>devices().length?helper('仅列出前 256 台可见设备。'):''),button('netcheck','中继与网络检测','activity'))+
  panel('子网发布',table(['子网','来源','本机发布','参与组网'],cfg.peers.flatMap((b,i)=>subnets(b).map((d,j)=>'<tr><td>'+mono(d)+'</td><td>'+esc(b.name)+'</td><td>'+(publicRoute({cidr:d})?pill('已发布'):pill('未发布','gray'))+'</td>'+(j?'':'<td rowspan="'+subnets(b).length+'">'+toggle('toggle:'+i,b.publish,b.name)+'</td>')+'</tr>')).concat(t.routes.filter(s=>!cfg.peers.some(b=>subnets(b).includes(s))).map(s=>'<tr><td>'+mono(s)+'</td><td>'+(s===cfg.lan&&cfg.mesh?'中心 LAN':'其他')+'</td><td>'+pill('已发布')+'</td><td>—</td></tr>')),'暂未发布子网'),button('strategy','组网策略','settings-2'))+
  panel('本地邻居',table(['地址','接口','MAC','状态'],(state.neighbors||[]).map(l=>{let a=l.split(/\s+/);return '<tr><td>'+mono(a[0])+'</td><td>'+esc(a[a.indexOf('dev')+1])+'</td><td>'+mono(a.includes('lladdr')?a[a.indexOf('lladdr')+1]:'—')+'</td><td>'+esc(a.at(-1))+'</td></tr>'}),'邻居表为空'))
@@ -356,6 +431,8 @@ async function check(){
 function draft(){close();offset=0;filter='';render()}
 async function click(id,i){
  if(id==='close')return close()
+ if(id==='node')return nodeDialog(i)
+ if(id==='addlan'){const area=el('[name=routes]');area.value=[...new Set([...area.value.split(/[\s,]+/),state.lan[i]].filter(Boolean))].join('\n');return}
  if(id==='locate')return dialog('locate','定位 Tailscale 设备','<input name="locate" type="search" placeholder="设备名称、IP 或代理子网" autocomplete="off" aria-label="查找设备或子网"><div class="choices">'+matches('')+'</div>','')
  if(id==='seek'){tOffset=Math.floor(+i/5)*5;close();render();el('.peer-station [data-do="device:'+i+'"]')?.focus({preventScroll:true});return}
  if(id==='device')return device(+i)
@@ -391,6 +468,7 @@ async function click(id,i){
 async function submit(f){
  const [id,i]=modal.split(':'),d=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))
  const old=copy(cfg)
+ if(id==='node')return submitNode(i,d)
  if(id==='locate'){const row=el('.choices .pick-device');if(row)return click('seek',row.dataset.do.split(':')[1]);return}
  if(['settings','join','pause','resume'].includes(id)){
   if(id==='join'&&!demo&&location.protocol!=='https:')throw Error('请在 HTTPS 管理页提交密钥')

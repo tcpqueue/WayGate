@@ -23,6 +23,7 @@ EOT
 chmod 755 "$r/usr/libexec/rpcd/system"
 if [ "${4:-}" != "package" ] && [ "${WAYGATE_DEV:-0}" = 1 ];then
  mount --bind "$PWD/work/next2" "$r/usr/libexec/rpcd/waygate"
+ mount --bind "$PWD/scripts/acl.json" "$r/usr/share/rpcd/acl.d/luci-app-waygate.json"
  mount --bind "$PWD/dist/waygate.js" "$r/www/luci-static/resources/view/waygate.js"
 fi
 mount -t proc proc "$r/proc"
@@ -141,6 +142,7 @@ ip route show
 ow fw4 print | grep -E 'WayGate|ip daddr .*masquerade' || true
 
 grep -q '"ok"' "$r/tmp/apply"
+if [ "${4:-}" = "console" ];then source tests/console.sh;fi
 if [ "${4:-}" = "scale" ];then source tests/scale.sh;exit 0;fi
 if [ "${4:-}" = "checks" ];then source tests/changes.sh;exit 0;fi
 

@@ -26,6 +26,12 @@ func dispatch(method, payload string) (any, error) {
 		return s, nil
 	}
 	switch method {
+	case "console":
+		var q ConsoleRequest
+		if json.Unmarshal([]byte(payload), &q) != nil {
+			return nil, fmt.Errorf("参数无效")
+		}
+		return console(s, q)
 	case "join", "settings", "ping", "netcheck", "pause", "resume":
 		var q ClientOptions
 		if json.Unmarshal([]byte(payload), &q) != nil {
@@ -92,7 +98,7 @@ func execute() (any, error) {
 }
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "list" {
-		fmt.Println(`{"status":{},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
+		fmt.Println(`{"status":{},"console":{"payload":""},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
 		return
 	}
 	data, e := execute()

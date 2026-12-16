@@ -32,7 +32,12 @@ try{
   await submit()
   await page.locator('way-gate form').waitFor({state:'detached',timeout:26000})
   await page.locator('way-gate .kv').getByText('已连接').waitFor()
-  console.log('LuCI registration passed')
+  await click('node:routes')
+  await fill('routes','172.28.0.0/24')
+  await submit()
+  await page.locator('way-gate form').waitFor({state:'detached'})
+  await page.locator('way-gate article').getByText('172.28.0.0/24',{exact:true}).first().waitFor()
+  console.log('LuCI registration and independent route RPC passed')
  }else{
   await shot('live')
   assert.equal(await page.locator('.peer-station .net').count(),2)

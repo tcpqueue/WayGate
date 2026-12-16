@@ -11,6 +11,7 @@ function demo(){
  devices[0].subnets=[{cidr:'172.25.0.0/24',primary:true},{cidr:'172.25.1.0/24',primary:true}]
  devices[3].subnets=[{cidr:'10.60.8.0/24',primary:true}]
  let state={addresses:{'192.168.1.0/24':'192.168.1.1'},neighbors:['192.168.1.254 dev br-lan lladdr 02:aa:99:08:01:02 REACHABLE'],lan:['192.168.1.0/24'],exists:true,running:true,forward:true,public:btoa('g'.repeat(32)),config:{pool:'10.60.0.0/16',summary:true,mesh:true,direct:false,lan:'192.168.1.0/24',remote:[],mtu:1280,enabled:true,address:'10.60.1.1/24',port:51820,endpoint:'2001:db8:1::1',zone:'wan',wan:'any',peers,static:[]},ts:{devices,total:devices.length,online:devices.filter(n=>n.online).length,mtu:1280,accept:true,accepted:['172.25.0.0/24','172.25.1.0/24','10.60.8.0/24'],controller:'headscale.example.com',ready:true,running:true,state:'Running',ip:'100.64.0.1',host:'GW-Core-01',snat:false,routes:[...peers.slice(0,2).flatMap(networks),'192.168.1.0/24']},stats:{},zones:['wan','lan','dmz'],events:[{when:Date.now()/1000-1840,message:'应用配置 · 3 个分支 · 4 条发布',ok:true}],revision:'1',restore:false}
+ state.Service={Boot:true,Port:41641,Backend:'nftables',Stderr:true,Stdout:true};state.ts.Suffix='example.ts.net';state.ts.NetfilterMode=2;state.ts.devices[0].ExitNodeOption=true
  let prev=null
  peers.forEach((b,i)=>state.stats[b.key]={age:[12,45,830][i],rx:[8.27,4.2,0.72][i]*2**30,tx:[2.24,2.89,0.04][i]*2**30})
  return async(method,req)=>{
@@ -18,6 +19,13 @@ function demo(){
  let c=state.config
  state.routes=['default via 192.168.1.254 dev br-lan','192.168.1.0/24 dev br-lan scope link src 192.168.1.1',...c.static.map(r=>r.cidr+' via '+r.gateway+' dev br-lan'),...(c.enabled?c.peers.flatMap(b=>[b.ip+' dev wgway',...networks(b).map(x=>x+' dev wgway')]):[])]
  return cp(state)
+ }
+ if(method==='console'){
+ if(req.action==='logs')return {lines:['演示环境 · 未连接实际守护进程']}
+ if(req.action==='routes')state.ts.routes=req.routes
+ if(req.action==='dns')state.Service.ForwardDNS=req.dns==='forward'
+ if(['login','reauth'].includes(req.action))throw Error('演示环境不提供账号登录')
+ return 'ok'
  }
  if(method==='ping')return [{via:'DERP 中继',latency:'48ms'},{via:'直连',latency:'12ms'},{via:'直连',latency:'11ms'}]
  if(method==='netcheck')return {udp:true,v4:true,v6:true,preferred:999,regions:[{id:'999',name:'Shanghai',ms:9400},{id:'12',name:'Singapore',ms:55400}]}

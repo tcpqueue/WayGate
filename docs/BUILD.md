@@ -35,6 +35,7 @@ node .tools/node_modules/playwright-core/cli.js install chromium --only-shell
 ln -s "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1259" .tools/browser
 bash tests/prepare.sh
 FONTCONFIG_FILE="$PWD/.tools/fonts.conf" node tests/ui.mjs
+bash tests/full.sh off 3 0 console
 bash tests/full.sh on 1 0 checks
 bash tests/full.sh on 1 0 scale 253
 bash tests/full.sh off 5 0 relay

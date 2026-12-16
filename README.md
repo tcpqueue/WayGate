@@ -1,6 +1,6 @@
 ![WayGate · OpenWrt / LuCI](docs/images/waygate.svg)
 
-<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.2.1-r1　·　Go + LuCI JavaScript</p>
+<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r1　·　Go + LuCI JavaScript</p>
 <p align="center">
   <a href="README.zh-CN.md">部署指南</a>　·　
   <a href="docs/BUILD.md">构建与复现</a>　·　
@@ -64,6 +64,14 @@ go vet ./backend ./installer
 ```
 
 产物位于 `dist/`。首次构建在本地生成签名密钥，安装助手嵌入同一公钥。请单独保管私钥。详见[构建说明](docs/BUILD.md)。
+
+## Tailscale 节点管理
+
+0.3.0 在「网络 → WayGate → Tailscale」中加入独立的节点管理。可以只使用 Tailscale，也可以继续使用原有的 WireGuard 分支和双向组网。依赖底层 `tailscale` 软件包，无需安装其他管理面板。
+
+- 通过浏览器授权或预授权密钥注册，查看 Tailnet、节点地址、密钥有效期、设备链路和日志。
+- 发布 IPv4 / IPv6 子网、选择或提供出口节点，配置 DNS、访问策略、Peer Relay 和服务启动参数。
+- 分开管理手动路由和托管分支，拒绝冲突的网段、出口和 SNAT 变更。具体限制见[节点管理指南](README.zh-CN.md#节点管理)。
 
 ## 验证范围
 
