@@ -100,8 +100,12 @@ func execute() (any, error) {
 	return dispatch(os.Args[2], input.Payload)
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "call" && os.Args[2] == "tunnel" {
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"data": tunnelInfo()})
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "list" {
-		fmt.Println(`{"status":{},"console":{"payload":""},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
+		fmt.Println(`{"tunnel":{},"status":{},"console":{"payload":""},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
 		return
 	}
 	data, e := execute()

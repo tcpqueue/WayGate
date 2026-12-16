@@ -10,7 +10,7 @@ if [ ! -x .tools/sbin/apk.static ];then
 fi
 node scripts/web.mjs
 go test ./backend
-version=0.3.0-r4
+version=0.3.0-r5
 if [ ! -f .tools/key/waygate.pem ];then
  (umask 077;openssl ecparam -name prime256v1 -genkey -noout -out .tools/key/waygate.pem)
 fi
@@ -28,6 +28,7 @@ for cpu in ${CPUS:-amd64 arm64 arm 386};do
  mkdir -p "$data"/{usr/libexec/rpcd,usr/share/rpcd/acl.d,usr/share/luci/menu.d,www/luci-static/resources/view,usr/share/waygate,lib/upgrade/keep.d}
  CGO_ENABLED=0 GOOS=linux GOARCH="$cpu" GOARM=5 GO386=softfloat go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$data"/usr/libexec/rpcd/waygate ./backend
  install -m 0644 scripts/menu.json "$data"/usr/share/luci/menu.d/luci-app-waygate.json
+ install -Dm0644 web/interfaces.js "$data"/www/luci-static/resources/preload/waygate.js
  install -m 0644 scripts/acl.json "$data"/usr/share/rpcd/acl.d/luci-app-waygate.json
  install -m 0644 dist/waygate.js "$data"/www/luci-static/resources/view/waygate.js
  install -m 0644 "$(go env GOROOT)/LICENSE" "$data"/usr/share/waygate/GO-LICENSE

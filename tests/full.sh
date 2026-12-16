@@ -25,6 +25,9 @@ if [ "${4:-}" != "package" ] && [ "${WAYGATE_DEV:-0}" = 1 ];then
  mount --bind "$PWD/work/next2" "$r/usr/libexec/rpcd/waygate"
  mount --bind "$PWD/scripts/acl.json" "$r/usr/share/rpcd/acl.d/luci-app-waygate.json"
  mount --bind "$PWD/dist/waygate.js" "$r/www/luci-static/resources/view/waygate.js"
+ mkdir -p "$r/www/luci-static/resources/preload"
+ mount -t tmpfs tmpfs "$r/www/luci-static/resources/preload"
+ cp web/interfaces.js "$r/www/luci-static/resources/preload/waygate.js"
 fi
 mount -t proc proc "$r/proc"
 mount -t sysfs -o ro sysfs "$r/sys"

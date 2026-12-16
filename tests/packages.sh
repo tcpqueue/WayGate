@@ -5,14 +5,15 @@ tmp=$(mktemp -d "$PWD/work/apk-test-XXXXXX")
 mkdir -p "$tmp/keys"
 cp dist/waygate.pub.pem "$tmp/keys/release.pem"
 count=0
-for package in dist/apk/luci-app-waygate-0.3.0-r4-*.apk; do
- arch=${package##*r4-}
+for package in dist/apk/luci-app-waygate-0.3.0-r5-*.apk; do
+ arch=${package##*r5-}
  arch=${arch%.apk}
  data="$tmp/$arch"
  mkdir -p "$data"
  unshare -Ur .tools/sbin/apk.static --keys-dir "$tmp/keys" extract --destination "$data" "$package" >/dev/null
  bin="$data/usr/libexec/rpcd/waygate"
  cmp dist/waygate.js "$data/www/luci-static/resources/view/waygate.js"
+ cmp web/interfaces.js "$data/www/luci-static/resources/preload/waygate.js"
  cmp scripts/acl.json "$data/usr/share/rpcd/acl.d/luci-app-waygate.json"
  Q=()
  case "$arch" in
