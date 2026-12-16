@@ -17,7 +17,7 @@ import (
 )
 
 type Peer struct {
-	Endpoint string   `json:"endpoint"`
+	Endpoint string   `json:"endpoint,omitempty"`
 	Name     string   `json:"name"`
 	IP       string   `json:"ip"`
 	CIDR     string   `json:"cidr"`
@@ -36,7 +36,7 @@ type Config struct {
 	Pool     string   `json:"pool"`
 	Summary  bool     `json:"summary"`
 	Mesh     bool     `json:"mesh"`
-	Direct   bool     `json:"direct"`
+	Direct   bool     `json:"direct,omitempty"`
 	LAN      string   `json:"lan"`
 	Remote   []string `json:"remote"`
 	Enabled  bool     `json:"enabled"`
@@ -50,9 +50,11 @@ type Config struct {
 	Static   []Static `json:"static"`
 }
 type Saved struct {
-	Original *Policy
-	Config   Config
-	Stamp    string
+	PinnedLAN  string `json:",omitempty"`
+	DormantKey string `json:",omitempty"`
+	Original   *Policy
+	Config     Config
+	Stamp      string
 }
 type PeerRoute struct {
 	CIDR    string `json:"cidr"`
@@ -60,35 +62,42 @@ type PeerRoute struct {
 }
 
 type Device struct {
-	Subnets []PeerRoute `json:"subnets,omitempty"`
-	Name    string      `json:"name"`
-	OS      string      `json:"os"`
-	IP      string      `json:"ip"`
-	Online  bool        `json:"online"`
-	Active  bool        `json:"active"`
-	Path    string      `json:"path"`
+	DNSName, LastSeen, Relay, ID string
+	IPs                          []string
+	ExitNodeOption, ExitNode     bool
+	Subnets                      []PeerRoute `json:"subnets,omitempty"`
+	Name                         string      `json:"name"`
+	OS                           string      `json:"os"`
+	IP                           string      `json:"ip"`
+	Online                       bool        `json:"online"`
+	Active                       bool        `json:"active"`
+	Path                         string      `json:"path"`
 }
 type Policy struct {
 	SNAT     bool `json:"snat"`
 	Stateful bool `json:"stateful"`
 }
 type Tail struct {
-	DNS         bool     `json:"dns"`
-	Accept      bool     `json:"accept"`
-	Stateful    bool     `json:"stateful"`
-	Accepted    []string `json:"accepted"`
-	Devices     []Device `json:"devices"`
-	HostCount   int      `json:"total"`
-	OnlineCount int      `json:"online"`
-	Controller  string   `json:"controller"`
-	MTU         int      `json:"mtu"`
-	Ready       bool     `json:"ready"`
-	Running     bool     `json:"running"`
-	IP          string   `json:"ip"`
-	Host        string   `json:"host"`
-	State       string   `json:"state"`
-	Routes      []string `json:"routes"`
-	SNAT        bool     `json:"snat"`
+	NodePrefs
+	ControlURL                          string `json:"-"`
+	Tailnet, Suffix, KeyExpiry, Version string
+	IPs                                 []string
+	DNS                                 bool     `json:"dns"`
+	Accept                              bool     `json:"accept"`
+	Stateful                            bool     `json:"stateful"`
+	Accepted                            []string `json:"accepted"`
+	Devices                             []Device `json:"devices"`
+	HostCount                           int      `json:"total"`
+	OnlineCount                         int      `json:"online"`
+	Controller                          string   `json:"controller"`
+	MTU                                 int      `json:"mtu"`
+	Ready                               bool     `json:"ready"`
+	Running                             bool     `json:"running"`
+	IP                                  string   `json:"ip"`
+	Host                                string   `json:"host"`
+	State                               string   `json:"state"`
+	Routes                              []string `json:"routes"`
+	SNAT                                bool     `json:"snat"`
 }
 type Stats struct {
 	Age int64  `json:"age"`
@@ -101,22 +110,27 @@ type Event struct {
 	OK      bool   `json:"ok"`
 }
 type State struct {
-	Addresses map[string]string `json:"addresses"`
-	Neighbors []string          `json:"neighbors"`
-	LAN       []string          `json:"lan"`
-	Config    Config            `json:"config"`
-	Revision  string            `json:"revision"`
-	Exists    bool              `json:"exists"`
-	Running   bool              `json:"running"`
-	Public    string            `json:"public"`
-	TS        Tail              `json:"ts"`
-	Forward   bool              `json:"forward"`
-	Stats     map[string]Stats  `json:"stats"`
-	Routes    []string          `json:"routes"`
-	Events    []Event           `json:"events"`
-	Restore   bool              `json:"restore"`
-	Zones     []string          `json:"zones"`
-	Block     string            `json:"block"`
+	Table52       map[string][]string `json:"table52,omitempty"`
+	RoutesJSON    bool                `json:"routesJSON"`
+	PinnedLAN     string              `json:"-"`
+	Service       Service
+	ManagedRoutes []string
+	Addresses     map[string]string `json:"addresses"`
+	Neighbors     []string          `json:"neighbors"`
+	LAN           []string          `json:"lan"`
+	Config        Config            `json:"config"`
+	Revision      string            `json:"revision"`
+	Exists        bool              `json:"exists"`
+	Running       bool              `json:"running"`
+	Public        string            `json:"public"`
+	TS            Tail              `json:"ts"`
+	Forward       bool              `json:"forward"`
+	Stats         map[string]Stats  `json:"stats"`
+	Routes        []string          `json:"routes"`
+	Events        []Event           `json:"events"`
+	Restore       bool              `json:"restore"`
+	Zones         []string          `json:"zones"`
+	Block         string            `json:"block"`
 }
 type Plan struct {
 	Steps    []string `json:"steps"`
@@ -214,10 +228,10 @@ func check(c Config, public string) error {
 		prefixes = append(prefixes, p)
 		return nil
 	}
-	if c.Direct && !c.Mesh {
-		return fmt.Errorf("分支直连需启用全网互通")
+	if c.Direct || (c.Enabled && !c.Mesh) {
+		return fmt.Errorf("仅支持中心转发，请重新确认组网设置")
 	}
-	if c.Mesh {
+	if c.Mesh && c.Enabled {
 		if e := validNet(c.LAN); e != nil {
 			return fmt.Errorf("中心 LAN 无效或冲突，请检查网络设置")
 		}
@@ -238,12 +252,6 @@ func check(c Config, public string) error {
 		nSubnets += 1 + len(b.Extra)
 		if nSubnets > 512 {
 			return fmt.Errorf("分支 LAN 总数超过 512")
-		}
-		if c.Direct && b.Publish {
-			if !validEndpoint(b.Endpoint) || seen["endpoint:"+b.Endpoint] {
-				return fmt.Errorf("直连分支 %s 需要独立、有效的公网端点，例如 [2001:db8::2]:51820", b.Name)
-			}
-			seen["endpoint:"+b.Endpoint] = true
 		}
 		if len(b.Endpoint) > 260 {
 			return fmt.Errorf("分支端点过长")
@@ -313,7 +321,7 @@ func mergeRoutes(old, c Config, ts Tail) ([]string, error) {
 		if err != nil || p != p.Masked() {
 			return nil, fmt.Errorf("Tailscale 路由格式不兼容")
 		}
-		if slices.Contains(prev, s) || p.Bits() == 0 {
+		if slices.Contains(prev, s) || slices.Contains(want, s) && s == c.LAN || p.Bits() == 0 {
 			continue
 		}
 		for _, dest := range want {
@@ -435,6 +443,20 @@ func verifyRoutes(old, c Config, lines []string) error {
 	}
 	return nil
 }
+
+// A migration affects only peers carried over from a previous topology.
+func needsPeerMigration(old, next Config) bool {
+	if !old.Direct && !(old.Enabled && !old.Mesh) {
+		return false
+	}
+	for _, p := range old.Peers {
+		if slices.ContainsFunc(next.Peers, func(n Peer) bool { return p.Key == n.Key }) {
+			return true
+		}
+	}
+	return false
+}
+
 func plan(s State, c Config) (Plan, error) {
 	if c.Enabled && c.WAN != "closed" && !slices.Contains(s.Zones, c.Zone) {
 		return Plan{}, fmt.Errorf("找不到入口防火墙区域 %s", c.Zone)
@@ -466,7 +488,7 @@ func plan(s State, c Config) (Plan, error) {
 			if !slices.Contains(s.LAN, c.LAN) || !slices.Contains(s.Zones, "lan") {
 				return Plan{}, fmt.Errorf("需要匹配中心机实际 lan 子网和 lan 防火墙区域")
 			}
-			if slices.Contains(s.TS.Routes, "0.0.0.0/0") || slices.Contains(s.TS.Routes, "::/0") {
+			if !s.Service.FW4Managed && hasExit(s.TS) {
 				return Plan{}, fmt.Errorf("本机正在提供出口节点，不能切换到无 SNAT 模式")
 			}
 			for _, r := range c.Remote {
@@ -479,24 +501,40 @@ func plan(s State, c Config) (Plan, error) {
 			return Plan{}, fmt.Errorf("未启用 IPv4 转发或 Tailscale SNAT，请先检查现有配置，避免影响其他已发布网段")
 		}
 	}
+	if s.PinnedLAN != "" && !slices.Contains(desired, s.PinnedLAN) && slices.Contains(s.TS.Routes, s.PinnedLAN) {
+		for _, r := range desired {
+			if netip.MustParsePrefix(r).Overlaps(netip.MustParsePrefix(s.PinnedLAN)) {
+				return Plan{}, fmt.Errorf("与原有 LAN 发布冲突")
+			}
+		}
+		desired = append(desired, s.PinnedLAN)
+		slices.Sort(desired)
+	}
+
 	p := Plan{Revision: s.Revision, Routes: desired}
 	if mesh(c) {
-		p.Steps = append(p.Steps, "全网互通 · 保留源 IPv4 · 发布中心 LAN "+c.LAN, "全局变更 · Tailscale 关闭子网 SNAT 和有状态过滤，其他已发布路由也受影响")
+		p.Steps = append(p.Steps, "中心转发 · 保留源 IPv4 · 中心 LAN "+c.LAN)
+		if s.Service.FW4Managed {
+			p.Steps = append(p.Steps, "WayGate 继续管理 fw4，组网流量保留源地址，出口流量仍做地址转换。请先确认主路由回程。")
+		} else {
+			p.Steps = append(p.Steps, "全局变更 · 关闭 Tailscale 子网 SNAT 和有状态过滤")
+		}
+		if needsPeerMigration(s.Config, c) {
+			p.Steps = append(p.Steps, "旧模式迁移，应用后请更新保留的旧分支配置")
+		}
 		p.Steps = append(p.Steps, "节点回程 "+tailRange+" · 阻断未命中 Tailscale 的目标，请核对上游运营商地址冲突")
 		if c.Summary {
 			p.Steps = append(p.Steps, "主路由汇总 "+c.Pool+" · 未分配目标返回不可达，避免回程环路")
 		}
-		if c.Direct {
-			p.Steps = append(p.Steps, "WireGuard 分支两两直连，需向所有分支重新分发模板")
-		} else {
-			p.Steps = append(p.Steps, "WireGuard 分支经中心转发，请更新各分支回程路由")
+		if len(c.Peers) > 0 {
+			p.Steps = append(p.Steps, "WireGuard 分支经中心转发，请核对各分支回程路由")
 		}
 		for _, r := range c.Remote {
 			p.Steps = append(p.Steps, "纳入已接收的 Tailscale 子网 "+r)
 		}
 		p.Steps = append(p.Steps, "本机发布清单 · "+strings.Join(desired, "，"))
 	} else if mesh(s.Config) {
-		p.Steps = append(p.Steps, "退出全网互通，恢复进入前的 Tailscale 转发设置")
+		p.Steps = append(p.Steps, "停用中心转发，保留原有 LAN 发布及出口设置")
 	}
 	if c.Enabled {
 		p.Steps = append(p.Steps, fmt.Sprintf("启用 wgway · %s · UDP %d · MTU %d", c.Address, c.Port, c.MTU))
@@ -528,16 +566,12 @@ func plan(s State, c Config) (Plan, error) {
 		}
 	}
 	for _, r := range published(s.Config) {
-		if !slices.Contains(published(c), r) {
+		if !slices.Contains(desired, r) {
 			p.Steps = append(p.Steps, "撤销发布 "+r)
 		}
 	}
 	for _, r := range branches(c) {
-		if mesh(c) {
-			p.Steps = append(p.Steps, "双向互通 · "+r)
-			continue
-		}
-		p.Steps = append(p.Steps, "发布并放行 tailscale0 → "+r+" · SNAT")
+		p.Steps = append(p.Steps, "双向互通 · "+r)
 	}
 	return p, nil
 }

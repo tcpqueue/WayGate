@@ -8,10 +8,10 @@ finish() {
 trap finish EXIT
 tar -xf - -C "$dir"
 apk --keys-dir "$dir" verify "$dir/waygate.apk"
-for dep in luci-base rpcd firewall4 wireguard-tools tailscale; do
+for dep in luci-base rpcd firewall4 wireguard-tools luci-proto-wireguard tailscale; do
  if ! apk info -e "$dep" >/dev/null; then
   apk update
-  apk add luci-base rpcd firewall4 wireguard-tools tailscale
+  apk add luci-base rpcd firewall4 wireguard-tools luci-proto-wireguard tailscale
   break
  fi
 done

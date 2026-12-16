@@ -66,11 +66,32 @@ try{
  await submit();assert.match(await text('#error'),/重叠/)
  await fill('cidr','192.168.5.0/24');await submit()
  await click('check');await submit()
- await click('tab:3');assert.match(await text('pre'),/192.168.5/)
+ await click('tab:3');assert.match(await text('section > pre, article pre:visible'),/192.168.5/)
  await click('route:new');await fill('cidr','192.168.8.0/24');await fill('gateway','192.168.1.254');await submit()
  await click('discard');await click('tab:4');await shot('firewall')
+ assert.match(await text('article'),/谁可以访问谁/)
+ for(const width of [390,1366]){
+  await page.setViewportSize({width,height:900})
+  await click('strategy')
+  assert.equal(await page.locator('select[name=mode]').count(),0)
+  assert.equal(await page.locator('.guide .path span').count(),3)
+  assert.ok(await page.locator('form .body').evaluate(e=>e.scrollWidth<=e.clientWidth))
+  await click('close')
+ }
  await click('tab:5');await click('restore');await submit()
- await click('tab:2');assert.doesNotMatch(await text('article'),/北京分部/)
+ await click('tab:2')
+ for(const width of [390,1366]){
+  await page.setViewportSize({width,height:900})
+  for(const id of ['routes','exit','policy','dns','daemon','account','logs','firewall']){
+   assert.ok(await page.locator('[data-do="node:'+id+'"] svg > *').count(),id)
+   await click('node:'+id)
+   assert.ok(await page.locator('form').isVisible())
+   assert.equal(await page.evaluate(()=>document.body.scrollWidth),width)
+   if(id==='routes'){await click('addlan:0');assert.match(await page.locator('[name=routes]').inputValue(),/192\.168\.1\.0\/24/)}
+   await click('close')
+  }
+ }
+ assert.doesNotMatch(await text('article'),/北京分部/)
  await click('tab:0');await click('toggle:2');await click('check');await submit()
  await fillSearch()
  async function fillSearch(){await page.locator('#search').fill('深圳');assert.equal(await page.locator('tbody tr').count(),1)}
@@ -104,6 +125,31 @@ try{
    await checkTopology(390)
  await checkTopology(1320)
   }
+ }
+ for(const count of [0,1]){
+  await page.evaluate(async n=>{
+   const next=document.createElement('way-gate')
+   document.querySelector('way-gate').replaceWith(next)
+   const data=await demo()('status')
+   Object.assign(data.config,{enabled:false,mesh:true,direct:true,peers:data.config.peers.slice(0,n)})
+   window.preview=null
+   mount(next.attachShadow({mode:'open'}),async(method,req)=>{
+    if(method==='status')return structuredClone(data)
+    if(method==='plan'){window.preview=structuredClone(req.config);return {steps:[]}}
+    throw Error('unexpected method '+method)
+   },true)
+  },count)
+  await click('tab:4');await click('strategy')
+  assert.equal((await text('form')).includes('旧模式'),count===1)
+  await click('close');await click('tab:1');await click('server')
+  await page.locator('[name=enabled]').selectOption('true')
+  await submit();await click('check')
+  const preview=await page.evaluate(()=>window.preview)
+  assert.ok(preview.enabled&&preview.mesh)
+  assert.equal('direct' in preview,false)
+  assert.equal(preview.peers.length,count)
+  assert.ok(preview.peers.every(p=>!('endpoint' in p)))
+  await click('close')
  }
  assert.deepEqual(errors,[]);console.log('UI checks passed: radial layout, pagination, 0-256 peers, subnet details and multi-LAN workflow')
 }finally{await browser.close()}

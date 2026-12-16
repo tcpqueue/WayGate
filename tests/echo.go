@@ -43,11 +43,11 @@ func main() {
 		h := sha256.New()
 		_, e = io.Copy(h, resp.Body)
 		resp.Body.Close()
-		if e != nil || resp.StatusCode != 200 || fmt.Sprintf("%x", h.Sum(nil)) != digest || resp.Header.Get("X-Lab-Source") != "10.10.10.1" {
-			panic("TCP data or SNAT source mismatch")
+		if e != nil || resp.StatusCode != 200 || fmt.Sprintf("%x", h.Sum(nil)) != digest || resp.Header.Get("X-Lab-Source") != "100.64.0.2" {
+			panic("TCP data or source source mismatch")
 		}
 		if i == 1 || i%50 == 0 || i == n {
-			fmt.Printf("HTTP %d/%d passed; %d MiB each way, SNAT 10.10.10.1, elapsed %s\n", i, n, i, time.Since(start))
+			fmt.Printf("HTTP %d/%d passed; %d MiB each way, source 100.64.0.2, elapsed %s\n", i, n, i, time.Since(start))
 		}
 		time.Sleep(time.Duration(gap) * time.Millisecond)
 	}

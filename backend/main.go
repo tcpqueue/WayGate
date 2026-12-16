@@ -23,9 +23,26 @@ func dispatch(method, payload string) (any, error) {
 		return nil, e
 	}
 	if method == "status" {
+		s.Table52 = map[string][]string{}
+		for _, af := range []string{"4", "6"} {
+			if rows, err := run("ip", "-"+af, "route", "show", "table", "52"); err == nil {
+				s.Table52[af] = splitRoutes(rows)
+			}
+		}
+		for _, bin := range []string{"/usr/libexec/ip-full", "/usr/libexec/ip-tiny"} {
+			if _, err := os.Stat(bin); err == nil {
+				s.RoutesJSON = true
+			}
+		}
 		return s, nil
 	}
 	switch method {
+	case "console":
+		var q ConsoleRequest
+		if json.Unmarshal([]byte(payload), &q) != nil {
+			return nil, fmt.Errorf("参数无效")
+		}
+		return console(s, q)
 	case "join", "settings", "ping", "netcheck", "pause", "resume":
 		var q ClientOptions
 		if json.Unmarshal([]byte(payload), &q) != nil {
@@ -74,6 +91,12 @@ func execute() (any, error) {
 	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return nil, fmt.Errorf("正在执行其他操作，请稍后重试")
 	}
+	if len(os.Args) == 2 && os.Args[1] == "cleanup-direct" {
+		return cleanupDirect()
+	}
+	if len(os.Args) == 2 && os.Args[1] == "migrate-disabled" {
+		return migrateDisabled()
+	}
 	if len(os.Args) == 2 && os.Args[1] == "recover" {
 		return dispatch("recover", "")
 	}
@@ -91,8 +114,12 @@ func execute() (any, error) {
 	return dispatch(os.Args[2], input.Payload)
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "call" && os.Args[2] == "tunnel" {
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"data": tunnelInfo()})
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "list" {
-		fmt.Println(`{"status":{},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
+		fmt.Println(`{"tunnel":{},"status":{},"console":{"payload":""},"plan":{"payload":""},"apply":{"payload":""},"rollback":{"payload":""},"join":{"payload":""},"settings":{"payload":""},"ping":{"payload":""},"netcheck":{"payload":""},"pause":{"payload":""},"resume":{"payload":""}}`)
 		return
 	}
 	data, e := execute()

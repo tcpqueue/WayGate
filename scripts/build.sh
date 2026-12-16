@@ -10,7 +10,7 @@ if [ ! -x .tools/sbin/apk.static ];then
 fi
 node scripts/web.mjs
 go test ./backend
-version=0.2.1-r1
+version=0.3.0-r7
 if [ ! -f .tools/key/waygate.pem ];then
  (umask 077;openssl ecparam -name prime256v1 -genkey -noout -out .tools/key/waygate.pem)
 fi
@@ -28,11 +28,12 @@ for cpu in ${CPUS:-amd64 arm64 arm 386};do
  mkdir -p "$data"/{usr/libexec/rpcd,usr/share/rpcd/acl.d,usr/share/luci/menu.d,www/luci-static/resources/view,usr/share/waygate,lib/upgrade/keep.d}
  CGO_ENABLED=0 GOOS=linux GOARCH="$cpu" GOARM=5 GO386=softfloat go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$data"/usr/libexec/rpcd/waygate ./backend
  install -m 0644 scripts/menu.json "$data"/usr/share/luci/menu.d/luci-app-waygate.json
+ install -Dm0644 web/interfaces.js "$data"/www/luci-static/resources/preload/waygate.js
  install -m 0644 scripts/acl.json "$data"/usr/share/rpcd/acl.d/luci-app-waygate.json
  install -m 0644 dist/waygate.js "$data"/www/luci-static/resources/view/waygate.js
  install -m 0644 "$(go env GOROOT)/LICENSE" "$data"/usr/share/waygate/GO-LICENSE
  install -m 0644 dist/{LUCIDE,TWEETNACL}-LICENSE "$data"/usr/share/waygate/
- echo /etc/waygate/state.json > "$data"/lib/upgrade/keep.d/waygate
+ printf "%s\n" /etc/waygate/state.json /etc/nftables.d/90-waygate-tailscale.nft > "$data"/lib/upgrade/keep.d/waygate
  cat > "$build/post" <<'EOF'
 #!/bin/sh
 [ -d /proc/1 ] || exit 0
@@ -45,7 +46,7 @@ EOF
  chmod 755 "$build/post"
  for a in $targets;do
   file="dist/apk/luci-app-waygate-$version-$a.apk"
-  unshare -Ur .tools/sbin/apk.static mkpkg -I name:luci-app-waygate -I version:"$version" -I arch:"$a" -I "description:WireGuard and Tailscale routing console for LuCI" -I "depends:luci-base rpcd firewall4 wireguard-tools tailscale" --script "post-install:$build/post" --script "post-upgrade:$build/post" --script "post-deinstall:$build/post" --sign-key .tools/key/waygate.pem --files "$data" --output "$file"
+  unshare -Ur .tools/sbin/apk.static mkpkg -I name:luci-app-waygate -I version:"$version" -I arch:"$a" -I "description:WireGuard and Tailscale routing console for LuCI" -I "depends:luci-base rpcd firewall4 wireguard-tools luci-proto-wireguard tailscale" --script "post-install:$build/post" --script "post-upgrade:$build/post" --script "post-deinstall:$build/post" --sign-key .tools/key/waygate.pem --files "$data" --output "$file"
   echo "$file"
  done
 done

@@ -14,7 +14,7 @@ func base(t *testing.T) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Config{Address: "10.60.1.1/24", Port: 51820, MTU: 1280, Enabled: true, Zone: "lan", Pool: "10.60.0.0/16", WAN: "ipv6", Endpoint: "2001:db8::1", LAN: "192.168.1.0/24", Peers: []Peer{{Name: "B", IP: "10.60.1.2", Key: pubkey(key), CIDR: "10.60.2.0/24", Publish: true, Endpoint: "[2001:db8::2]:51820"}}}
+	return Config{Mesh: true, Address: "10.60.1.1/24", Port: 51820, MTU: 1280, Enabled: true, Zone: "lan", Pool: "10.60.0.0/16", WAN: "ipv6", Endpoint: "2001:db8::1", LAN: "192.168.1.0/24", Peers: []Peer{{Name: "B", IP: "10.60.1.2", Key: pubkey(key), CIDR: "10.60.2.0/24", Publish: true, Endpoint: "[2001:db8::2]:51820"}}}
 }
 func TestValidation(t *testing.T) {
 	c := base(t)
@@ -51,7 +51,7 @@ func TestPreserveExternal(t *testing.T) {
 	curr := base(t)
 	curr.Peers[0].CIDR = "10.60.3.0/24"
 	got, e := mergeRoutes(old, curr, Tail{Routes: []string{"::/0", "0.0.0.0/0", "fd00::/48", "10.60.2.0/24", "192.168.7.0/24"}})
-	if e != nil || !slices.Equal(got, []string{"10.60.3.0/24", "192.168.7.0/24", "fd00::/48"}) {
+	if e != nil || !slices.Equal(got, []string{"10.60.3.0/24", "192.168.1.0/24", "192.168.7.0/24", "fd00::/48"}) {
 		t.Fatalf("lost routes %v %v", got, e)
 	}
 	if _, e = mergeRoutes(old, curr, Tail{Routes: []string{"10.60.0.0/16"}}); e == nil {
@@ -98,11 +98,10 @@ func TestFirewall(t *testing.T) {
 	c := base(t)
 	priv, _ := generate()
 	n, f := render(c, priv)
-	if !strings.Contains(n, "route_allowed_ips '1'") || !strings.Contains(f, "masq_dest '10.60.2.0/24'") || strings.Contains(f, "config forwarding") {
+	if !strings.Contains(n, "route_allowed_ips '1'") || strings.Contains(f, "masq") {
 		t.Fatal("invalid firewall policy")
 	}
 	c.Mesh = true
-	c.Direct = true
 	n, f = render(c, priv)
 	if strings.Contains(f, "masq") || strings.Contains(f, "WayGate-wg_wg") || !strings.Contains(f, "WayGate-wg_ts") {
 		t.Fatal("mesh firewall")
@@ -111,8 +110,8 @@ func TestFirewall(t *testing.T) {
 		t.Fatal("private key handling")
 	}
 	c.Enabled = false
-	_, f = render(c, priv)
-	if f != "" || len(published(c)) > 0 {
+	n, f = render(c, priv)
+	if strings.Contains(n, "wgway") || strings.Contains(n, priv) || f != "" || len(published(c)) > 0 {
 		t.Fatal("disabled")
 	}
 }
@@ -164,7 +163,7 @@ func TestBranchSubnets(t *testing.T) {
 		t.Fatal(e)
 	}
 	n, f := render(c, "fixture")
-	if !slices.Equal(published(c), []string{"10.60.2.0/24", "10.60.6.0/24", "10.60.8.0/24"}) || !strings.Contains(n, "list allowed_ips '10.60.8.0/24'") || !strings.Contains(f, "list masq_dest '10.60.6.0/24'") {
+	if !slices.Equal(published(c), []string{"10.60.2.0/24", "10.60.6.0/24", "10.60.8.0/24", "192.168.1.0/24"}) || !strings.Contains(n, "list allowed_ips '10.60.8.0/24'") || !strings.Contains(f, "list dest_ip '10.60.6.0/24'") {
 		t.Fatal("missing subnet")
 	}
 	if verifyAccepted(c, []string{"10.60.8.0/24"}) == nil || verifyRoutes(Config{}, c, []string{"10.60.6.0/24 dev other"}) == nil {
@@ -177,5 +176,49 @@ func TestBranchSubnets(t *testing.T) {
 	c.Peers[0].Extra = make([]string, 512)
 	if check(c, "") == nil {
 		t.Fatal("allowed over-limit prefix count")
+	}
+}
+
+func TestLegacyPeerWarnings(t *testing.T) {
+	center := base(t)
+	empty := center
+	empty.Peers = []Peer{}
+	stale := empty
+	stale.Enabled = false
+	stale.Direct = true
+	direct := center
+	direct.Direct = true
+	oneWay := center
+	oneWay.Mesh = false
+	for _, tc := range []struct {
+		name      string
+		old, next Config
+		migrate   bool
+	}{
+		{"disabled empty direct", stale, empty, false},
+		{"first peer", stale, center, false},
+		{"last peer removed", direct, empty, false},
+		{"all peers replaced", direct, base(t), false},
+		{"direct peer retained", direct, center, true},
+		{"one way peer retained", oneWay, center, true},
+		{"already centered", center, center, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := State{Config: tc.old, Zones: []string{"lan"}, LAN: []string{center.LAN}, TS: Tail{Ready: true, Running: true, SNAT: true, IP: "100.64.0.1"}, Forward: true, Routes: []string{"192.168.1.0/24 dev br-lan"}}
+			p, err := plan(s, tc.next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps := strings.Join(p.Steps, "\n")
+			if strings.Contains(steps, "旧模式迁移") != tc.migrate || strings.Contains(steps, "各分支回程路由") != (len(tc.next.Peers) > 0) {
+				t.Fatalf("unexpected branch instructions: %s", steps)
+			}
+			if strings.Contains(string(encode(Saved{Config: tc.next})), `"direct"`) {
+				t.Fatal("obsolete direct flag persisted")
+			}
+		})
+	}
+	if check(direct, "") == nil {
+		t.Fatal("explicit direct mode accepted")
 	}
 }

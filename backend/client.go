@@ -138,6 +138,9 @@ func client(s State, q ClientOptions, method string) (any, error) {
 		}
 		args := []string{"--hostname=" + q.Host, fmt.Sprintf("--accept-dns=%v", q.DNS), fmt.Sprintf("--accept-routes=%v", q.Accept)}
 		if method == "join" {
+			if s.Service.FW4Managed {
+				return nil, fmt.Errorf("请先恢复 Tailscale 自动管理")
+			}
 			if s.TS.Running || s.TS.IP != "" || s.TS.State == "Stopped" {
 				return nil, fmt.Errorf("已有节点身份，不能覆盖注册")
 			}
@@ -170,6 +173,9 @@ func client(s State, q ClientOptions, method string) (any, error) {
 			if !s.TS.Running {
 				return nil, fmt.Errorf("Tailscale 尚未连接")
 			}
+			if q.DNS && s.Service.ForwardDNS {
+				return nil, fmt.Errorf("请先关闭 DNS 转发")
+			}
 			if !q.Accept && mesh(s.Config) && len(s.Config.Remote) > 0 {
 				return nil, fmt.Errorf("组网策略仍在使用远端子网")
 			}
@@ -187,6 +193,9 @@ func client(s State, q ClientOptions, method string) (any, error) {
 		}
 		action = "恢复 Tailscale 连接"
 	case "pause":
+		if s.Service.ForwardDNS {
+			return nil, fmt.Errorf("请先关闭 DNS 转发，避免域名解析中断")
+		}
 		if !s.TS.Running {
 			return nil, fmt.Errorf("客户端未连接")
 		}

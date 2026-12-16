@@ -27,8 +27,8 @@ const netfile = "/etc/config/network"
 const fwfile = "/etc/config/firewall"
 
 type Bundle struct {
-	Net, FW, Data []byte
-	TS            Tail
+	Net, FW, Data, Include []byte
+	TS                     Tail
 }
 type Record struct {
 	Before  Bundle
@@ -117,13 +117,17 @@ func peerRoutes(own, primary, allowed []string) []PeerRoute {
 func tail() Tail {
 	t := Tail{Devices: []Device{}, State: "不可用", Routes: []string{}}
 	var status struct {
-		BackendState string
-		Peer         map[string]struct {
+		BackendState, Version string
+		CurrentTailnet        struct{ Name, MagicDNSSuffix string }
+		Peer                  map[string]struct {
+			DNSName, LastSeen, ID                   string
+			ExitNodeOption, ExitNode                bool
 			HostName, OS, CurAddr, Relay            string
 			TailscaleIPs, AllowedIPs, PrimaryRoutes []string
 			Online, Active                          bool
 		}
 		Self struct {
+			KeyExpiry    string
 			HostName     string
 			TailscaleIPs []string
 		}
@@ -131,6 +135,7 @@ func tail() Tail {
 	s, err := run("tailscale", "status", "--json")
 	if err == nil && json.Unmarshal([]byte(s), &status) == nil {
 		t.State = status.BackendState
+		t.Version, t.Tailnet, t.Suffix, t.KeyExpiry, t.IPs = status.Version, status.CurrentTailnet.Name, status.CurrentTailnet.MagicDNSSuffix, status.Self.KeyExpiry, status.Self.TailscaleIPs
 		for _, n := range status.Peer {
 			ip := ""
 			for _, v := range n.TailscaleIPs {
@@ -148,7 +153,7 @@ func tail() Tail {
 			} else if n.Active && n.Relay != "" {
 				path = "中继"
 			}
-			t.Devices = append(t.Devices, Device{Name: n.HostName, OS: n.OS, IP: ip, Online: n.Online, Active: n.Active, Path: path, Subnets: peerRoutes(n.TailscaleIPs, n.PrimaryRoutes, n.AllowedIPs)})
+			t.Devices = append(t.Devices, Device{DNSName: n.DNSName, LastSeen: n.LastSeen, ID: n.ID, Relay: n.Relay, IPs: n.TailscaleIPs, ExitNodeOption: n.ExitNodeOption, ExitNode: n.ExitNode, Name: n.HostName, OS: n.OS, IP: ip, Online: n.Online, Active: n.Active, Path: path, Subnets: peerRoutes(n.TailscaleIPs, n.PrimaryRoutes, n.AllowedIPs)})
 			if n.Online {
 				t.OnlineCount++
 			}
@@ -182,6 +187,7 @@ func tail() Tail {
 		t.Running = t.State == "Running" && t.IP != ""
 	}
 	var prefs struct {
+		NodePrefs
 		ControlURL          string
 		RouteAll, CorpDNS   bool
 		NoStatefulFiltering *bool
@@ -190,6 +196,8 @@ func tail() Tail {
 	}
 	v, e := run("tailscale", "debug", "prefs")
 	if e == nil && json.Unmarshal([]byte(v), &prefs) == nil && prefs.NoSNAT != nil && len(prefs.AdvertiseRoutes) > 0 && json.Unmarshal(prefs.AdvertiseRoutes, &t.Routes) == nil {
+		t.NodePrefs = prefs.NodePrefs
+		t.ControlURL = prefs.ControlURL
 		t.Ready = true
 		t.Accept = prefs.RouteAll
 		t.DNS = prefs.CorpDNS
@@ -217,11 +225,12 @@ func readBundle() (Bundle, error) {
 	if b.Data, e = os.ReadFile(store); e != nil && !os.IsNotExist(e) {
 		return b, e
 	}
+	b.Include = get(fwInclude)
 	b.TS = tail()
 	return b, nil
 }
 func revision(b Bundle) string {
-	return hash([]any{b.Net, b.FW, b.Data, b.TS.Routes, b.TS.Ready, b.TS.SNAT, b.TS.Stateful, b.TS.Accept, b.TS.DNS, b.TS.Controller, b.TS.IP})
+	return hash([]any{b.Net, b.FW, b.Data, b.Include, b.TS.Routes, b.TS.Ready, b.TS.SNAT, b.TS.Stateful, b.TS.Accept, b.TS.DNS, b.TS.Controller, b.TS.IP, b.TS.Host, b.TS.NodePrefs, b.TS.Suffix, hash(get("/etc/config/tailscale")), hash(get("/etc/config/dhcp")), hash(get(initTS))})
 }
 
 var managed = regexp.MustCompile(`^(network|firewall)\.(wgway|wayg_[A-Za-z0-9_]+)(?:\.|=)`)
@@ -271,7 +280,10 @@ func inventory(dir string) (string, []string, []string, error) {
 	return stamp, sections, zones, nil
 }
 func busy() error {
-	for _, name := range []string{"network", "firewall"} {
+	return pendingUCI("network", "firewall")
+}
+func pendingUCI(names ...string) error {
+	for _, name := range names {
 		s, err := run("uci", "changes", name)
 		if err != nil {
 			return err
@@ -283,7 +295,7 @@ func busy() error {
 			files, _ := filepath.Glob(pattern + name)
 			for _, f := range files {
 				if len(get(f)) > 0 {
-					return fmt.Errorf("LuCI 中有未提交的网络或防火墙配置")
+					return fmt.Errorf("LuCI 中有未提交的配置")
 				}
 			}
 		}
@@ -297,6 +309,7 @@ func load() (State, Bundle, error) {
 		return s, b, e
 	}
 	s.TS = b.TS
+	s.Service = serviceStatus()
 	s.LAN, s.Addresses = localLAN()
 	neigh, _ := run("ip", "neigh", "show")
 	s.Neighbors = splitRoutes(neigh)
@@ -316,7 +329,12 @@ func load() (State, Bundle, error) {
 		}
 		s.Exists = true
 		s.Config = saved.Config
+		if len(s.Config.Peers) == 0 {
+			s.Config.Direct = false
+		}
+		s.PinnedLAN = saved.PinnedLAN
 	}
+	s.ManagedRoutes = published(s.Config)
 	stamp, _, zones, err := inventory("/etc/config")
 	s.Zones = zones
 	if err != nil {
@@ -326,6 +344,9 @@ func load() (State, Bundle, error) {
 	}
 	if err = busy(); err != nil {
 		s.Block = err.Error()
+	}
+	if _, err = os.Stat("/etc/init.d/tailscale-settings"); err == nil {
+		s.Block = "检测到 Community 配置服务，请先移除该服务以避免覆盖"
 	}
 	if _, err = os.Stat(pending); err == nil {
 		s.Block = "上次变更未完成，请在 SSH 执行 /usr/libexec/rpcd/waygate recover 恢复"
@@ -339,7 +360,10 @@ func load() (State, Bundle, error) {
 		s.Block = "主路由表超过当前版本容量，暂停写入"
 	}
 	if s.Exists && s.Block == "" {
-		key, _ := run("uci", "get", "network.wgway.private_key")
+		key := saved.DormantKey
+		if key == "" {
+			key, _ = run("uci", "get", "network.wgway.private_key")
+		}
 		s.Public = pubkey(key)
 		if s.Public == "" {
 			s.Block = "WireGuard 密钥缺失"
@@ -361,6 +385,16 @@ func load() (State, Bundle, error) {
 	return s, b, nil
 }
 func preflight(s State, c Config) (Plan, error) {
+	if mesh(c) && s.Service.FW4Managed {
+		if !s.Service.AutoFirewall || s.TS.NetfilterMode != 0 || !s.TS.SNAT || s.TS.Stateful || usingExit(s.TS) {
+			return Plan{}, fmt.Errorf("接管配置不一致，请检查 fw4 区域、远端出口与转发策略")
+		}
+	} else if mesh(c) && s.Service.AutoFirewall {
+		return Plan{}, fmt.Errorf("请先在 Tailscale 页面选择交给 WayGate 管理")
+	}
+	if len(published(c)) > 0 && s.TS.ShieldsUp {
+		return Plan{}, fmt.Errorf("请先关闭 Tailscale 入站隔离")
+	}
 	p, e := plan(s, c)
 	if e != nil {
 		return p, e

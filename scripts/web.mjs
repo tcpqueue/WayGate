@@ -2,7 +2,7 @@ import fs from 'node:fs'
 const read=f=>fs.readFileSync(f,'utf8')
 const ui=read('web/ui.js')
 const icons={}
-for(let id of ['layout-dashboard','waypoints','network','route','shield-check','history','router','search','inbox','plus','file-down','file-text','upload','download','pencil','trash-2','copy','settings-2','panels-top-left','info','circle-dot','refresh-cw','arrow-left-right','arrow-right','chevron-right','chevron-left','x','check','server','maximize','minimize','external-link','monitor','move-horizontal','laptop','smartphone','key-round','arrow-down-to-line','activity','pause']){
+for(let id of ['layout-dashboard','waypoints','network','route','shield-check','history','router','search','inbox','plus','file-down','file-text','upload','download','pencil','trash-2','copy','settings-2','panels-top-left','info','circle-dot','refresh-cw','arrow-left-right','arrow-right','chevron-right','chevron-left','x','check','server','maximize','minimize','external-link','monitor','move-horizontal','laptop','smartphone','key-round','arrow-down-to-line','activity','pause','globe','user']){
  let data=read('scripts/vendor/lucide-static/icons/'+id+'.svg')
  icons[id]=data.match(/<svg[^>]+>([\s\S]*?)<\/svg>/)[1].trim()
 }

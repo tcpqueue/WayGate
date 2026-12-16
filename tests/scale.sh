@@ -7,7 +7,7 @@ echo "Testing $n configured branches"
 "$PWD/.tools/node/bin/node" - "$d/res" "$n" >"$d/max" <<'JS'
 const fs=require("fs"),crypto=require("crypto")
 const {config,revision}=JSON.parse(fs.readFileSync(process.argv[2])).data
-config.mesh=true;config.summary=true;config.lan='192.168.1.0/24';config.direct=false
+config.mesh=true;config.summary=true;config.lan='192.168.1.0/24'
 config.peers=Array.from({length:Number(process.argv[3])},(_,i)=>{
  const k=crypto.generateKeyPairSync("x25519").publicKey.export({type:"spki",format:"der"}).subarray(-32)
  return {name:"Site-"+(i+2),ip:"10.10.10."+(i+2),cidr:"10.60."+(i+2)+".0/24",endpoint:"",publish:true,key:k.toString("base64")}

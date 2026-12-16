@@ -38,3 +38,13 @@ ow ubus call waygate apply "$request"|jq -e '.data=="ok"'
 if ip route show|grep '192.168.77.0';then exit 1;fi
 ow tailscale debug prefs |jq -e '.AdvertiseRoutes==["172.28.0.0/24"]'
 echo 'Disable, unpublish and external route preservation verified'
+# No managed routes remain. Test the browser authorization flow without
+# printing the temporary URL or accepting a new account.
+auth_action(){
+ local body
+ body=$(ow ubus call waygate status|jq -c --arg action "$1" '.data|{payload:({revision,action:$action,server:"https://172.18.100.1:8080"}|tojson)}')
+ ow ubus call waygate console "$body" | jq -e 'if .error then error(.error) else (.data=="ok" or (.data|startswith("https://172.18.100.1:8080/"))) end'
+}
+auth_action logout
+auth_action login
+echo 'Logout and Headscale browser authorization URL verified'

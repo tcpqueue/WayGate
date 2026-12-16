@@ -1,6 +1,6 @@
 ![WayGate · OpenWrt / LuCI](docs/images/waygate.svg)
 
-<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.2.1-r1　·　Go + LuCI JavaScript</p>
+<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r7　·　Go + LuCI JavaScript</p>
 <p align="center">
   <a href="README.zh-CN.md">部署指南</a>　·　
   <a href="docs/BUILD.md">构建与复现</a>　·　
@@ -25,15 +25,11 @@ WayGate 让接入 Headscale 的终端通过 OpenWrt 旁路机访问 WireGuard �
 
 旁路机固定在圆环右侧。Tailscale 对端每页 5 台，WireGuard 分支每页 3 个。点击放大镜，[按名称、地址或子网定位设备](docs/images/finder.png)，页面会跳到目标所在页。截图使用演示数据，实机仅显示本机可见的对端。
 
-## 选择互通方式
+## 中心转发
 
-| 模式 | 适用场景 | 路由要求 |
-| --- | --- | --- |
-| 单向接入 · 默认 SNAT | 总部终端访问分支服务 | 分支服务器看到中心隧道地址 |
-| 全网互通 · 中心转发 | 总部、分支和 Tailscale 端点双向互访 | 站点网关配置回程，分支间经中心 |
-| Full Mesh · 分支直连 | 分支间有可达端点，需要就近传输 | 各分支两两连接，成员变更后更新相关配置 |
+分支 A ↔ 中心路由 ↔ 分支 B。分支主动连接中心，只有中心需要可达的 UDP 入口。启用前核对中心 LAN、主路由回程和控制端权限。分支或网段变更后，更新各分支配置。
 
-双向模式会关闭本机 Tailscale 子网 SNAT 和有状态过滤，影响全部发布路由。分支直连时，Tailscale 与分支之间仍经旁路机。部署前请核对访问策略、回程与现场防火墙。
+WayGate 接管 fw4 时，组网 IPv4 互访保留源地址，出口流量继续使用地址转换。未接管时，已有出口发布会阻止启用全局无 SNAT 的配置。
 
 ## 在 LuCI 中开通
 
@@ -64,6 +60,14 @@ go vet ./backend ./installer
 ```
 
 产物位于 `dist/`。首次构建在本地生成签名密钥，安装助手嵌入同一公钥。请单独保管私钥。详见[构建说明](docs/BUILD.md)。
+
+## Tailscale 节点管理
+
+0.3.0 在「网络 → WayGate → Tailscale」中加入独立的节点管理。可以只使用 Tailscale，也可以继续使用原有的 WireGuard 分支和双向组网。依赖底层 `tailscale` 软件包，无需安装其他管理面板。
+
+- 通过浏览器授权或预授权密钥注册，查看 Tailnet、节点地址、密钥有效期、设备链路和日志。
+- 发布 IPv4 / IPv6 子网、选择或提供出口节点，配置 DNS、访问策略、Peer Relay 和服务启动参数。
+- 分开管理手动路由和托管分支，拒绝冲突的网段、出口和 SNAT 变更。具体限制见[节点管理指南](README.zh-CN.md#节点管理)。
 
 ## 验证范围
 

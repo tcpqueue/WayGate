@@ -3,27 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"net"
+
 	"net/netip"
-	"strconv"
+
 	"strings"
 )
 
 func mesh(c Config) bool { return c.Mesh && c.Enabled }
-func validEndpoint(s string) bool {
-	h, port, e := net.SplitHostPort(s)
-	if e != nil || h == "" {
-		return false
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
-		return false
-	}
-	if ip, e := netip.ParseAddr(h); e == nil {
-		return ip.IsGlobalUnicast() && ip.Zone() == "" && !ip.Is4In6()
-	}
-	return len(h) < 254 && domain.MatchString(h)
-}
 func localLAN() ([]string, map[string]string) {
 	addr := map[string]string{}
 	out := []string{}
@@ -98,7 +84,7 @@ func meshRules(c Config) string {
 	rule("wg_ts", "wgate", "*", "out", wg, tunnel)
 	rule("lan_wg", "lan", "wgate", "", lan, wg)
 	rule("wg_lan", "wgate", "lan", "", wg, lan)
-	if !c.Direct && len(wg) > 1 {
+	if len(wg) > 1 {
 		rule("wg_wg", "wgate", "wgate", "", wg, wg)
 	}
 	return out.String()
