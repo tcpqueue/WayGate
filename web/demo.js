@@ -18,6 +18,8 @@ function demo(){
  if(method==='status'){
  let c=state.config
  state.routes=['default via 192.168.1.254 dev br-lan','192.168.1.0/24 dev br-lan scope link src 192.168.1.1',...c.static.map(r=>r.cidr+' via '+r.gateway+' dev br-lan'),...(c.enabled?c.peers.flatMap(b=>[b.ip+' dev wgway',...networks(b).map(x=>x+' dev wgway')]):[])]
+ state.table52={"4":[...devices.map(n=>n.ip+" dev tailscale0"),"100.100.100.100 dev tailscale0"],"6":["fd7a:115c:a1e0::/48 dev tailscale0 metric 1024 pref medium"]}
+ if(c.enabled)state.routes.push("unreachable 100.64.0.0/10 proto static metric 42760")
  return cp(state)
  }
  if(method==='console'){

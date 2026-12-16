@@ -5,8 +5,8 @@ tmp=$(mktemp -d "$PWD/work/apk-test-XXXXXX")
 mkdir -p "$tmp/keys"
 cp dist/waygate.pub.pem "$tmp/keys/release.pem"
 count=0
-for package in dist/apk/luci-app-waygate-0.3.0-r7-*.apk; do
- arch=${package##*r7-}
+for package in dist/apk/luci-app-waygate-0.3.0-r8-*.apk; do
+ arch=${package##*r8-}
  arch=${arch%.apk}
  data="$tmp/$arch"
  mkdir -p "$data"

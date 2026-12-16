@@ -1,6 +1,6 @@
 ![WayGate · OpenWrt / LuCI](docs/images/waygate.svg)
 
-<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r7　·　Go + LuCI JavaScript</p>
+<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r8　·　Go + LuCI JavaScript</p>
 <p align="center">
   <a href="README.zh-CN.md">部署指南</a>　·　
   <a href="docs/BUILD.md">构建与复现</a>　·　
@@ -21,9 +21,9 @@ WayGate 让接入 Headscale 的终端通过 OpenWrt 旁路机访问 WireGuard �
 | --- | --- | --- | --- |
 | Workstation · `100.64.0.2` | GW-Core-01 · `100.64.0.1` ↔ `10.60.1.1` | 上海分部 · `10.60.1.2` | 业务服务器 · `10.60.2.2` |
 
-图中虚线表示 Headscale 的控制关系。蓝色和绿色实线分别标出 Tailscale 设备背后的子网与 WireGuard 分支路径。点击上海分部的子网，可同时核对 `10.60.2.0/24` 和 `10.60.22.0/24`。
+图中虚线表示 Headscale 的控制关系。蓝色卡片标识 Tailscale 对端，绿色卡片标识 WireGuard 分支。点击上海分部的子网，可同时核对 `10.60.2.0/24` 和 `10.60.22.0/24`。
 
-旁路机固定在圆环右侧。Tailscale 对端每页 5 台，WireGuard 分支每页 3 个。点击放大镜，[按名称、地址或子网定位设备](docs/images/finder.png)，页面会跳到目标所在页。截图使用演示数据，实机仅显示本机可见的对端。
+旁路机卡片集中显示 TS、WG 和 LAN 地址。仅有 Tailscale 时每页显示 12 台对端。接入 WireGuard 后每页显示 8 台对端和 4 个分支。点击放大镜，[按名称、地址或子网定位设备](docs/images/finder.png)，页面会跳到目标所在页。截图使用演示数据，实机仅显示本机可见的对端。
 
 ## 中心转发
 
@@ -35,7 +35,7 @@ WayGate 接管 fw4 时，组网 IPv4 互访保留源地址，出口流量继续�
 
 1. **注册旁路机**　在「网络 → WayGate → Tailscale」填写 Headscale HTTPS 地址、短期预授权密钥和主机名，设置接收路由、DNS 和开机行为。
 2. **接入分支**　设置 WireGuard 监听端口、入口区域及公网地址。公网可通过 IPv6 接入，隧道内使用 IPv4。为每个分支填写一个或多个 LAN，浏览器可生成密钥并下载对端配置。
-3. **核对路由**　预览变更并应用，在 Headscale [审批子网路由](https://headscale.net/stable/ref/routes/)。从「系统路由」导出回程清单，按需在上游网关配置下一跳。
+3. **核对路由**　预览变更并应用，在 Headscale [审批子网路由](https://headscale.net/stable/ref/routes/)。从「系统路由 → 主路由回程」导出回程清单，按需在上游网关配置下一跳。
 4. **验证路径**　使用 Ping 区分直连与 DERP，结合中继延迟、邻居、握手和收发计数定位问题。变更记录支持恢复上一版托管配置。
 
 业务池可选空闲的 `10.X.0.0/16`。例如将 `10.60.0.0/16` 汇总指向旁路机，向 Headscale 逐条发布实际 LAN。节点 IPv4 地址由 Headscale 在 `100.64.0.0/10` 内分配。需要从 LAN 访问节点时，另行规划节点路由。详见[地址和回程](README.zh-CN.md#地址和回程)。

@@ -49,14 +49,12 @@ const devices=()=>state.ts.devices||[]
 const osIcon=os=>({windows:'monitor',linux:'server',macOS:'laptop',macos:'laptop',iOS:'smartphone',ios:'smartphone',android:'smartphone'})[os]||'monitor'
 function tree(b,index,ts){
  const rs=ts?(b.subnets||[]):subnets(b).map(cidr=>({cidr,primary:pub(b)&&publicRoute({cidr})}))
- if(!rs.length)return '<span class="twig no-routes"></span>'
+ if(!rs.length)return ''
  const multi=rs.length>1
- const lines=multi?'M0 36H8Q16 36 16 28V25Q16 17 24 17H32 M8 36Q16 36 16 44V47Q16 55 24 55H32':'M0 36H32'
- const connector='<svg class="fork" viewBox="0 0 32 72" preserveAspectRatio="none" aria-hidden="true"><path d="'+lines+'" vector-effect="non-scaling-stroke" fill="none" stroke="currentColor" stroke-width="1.45"/></svg>'
  const row=r=>'<span class="net'+(r.primary?'':' secondary')+'">'+I('network',14)+mono(r.cidr)+'</span>'
  const blocked=ts?(!b.online||!state.ts.running):(!alive(b)||!pub(b))
  const label=esc(b.name)+' · '+rs.length+' 个子网'
- return '<div class="twig'+(blocked?' inactive':'')+'">'+connector+'<button class="nets" data-do="'+(ts?'device:':'wgnets:')+index+'" aria-label="'+label+'" title="'+esc(rs.slice(0,10).map(r=>r.cidr).join(' · '))+'">'+row(rs[0])+(rs.length>2?'<span class="net more">另有 '+(rs.length-1)+' 个子网'+I('chevron-right',13)+'</span>':multi?row(rs[1]):'')+'</button></div>'
+ return '<div class="twig'+(blocked?' inactive':'')+'"><button class="nets" data-do="'+(ts?'device:':'wgnets:')+index+'" aria-label="'+label+'" title="'+esc(rs.slice(0,10).map(r=>r.cidr).join(' · '))+'">'+row(rs[0])+(rs.length>2?'<span class="net more">另有 '+(rs.length-1)+' 个子网'+I('chevron-right',13)+'</span>':multi?row(rs[1]):'')+'</button></div>'
 }
 function tsSubnets(n){
  const routes=n.subnets||[]
@@ -75,44 +73,34 @@ function matches(input){
  const result=devices().map((n,i)=>({n,i})).filter(({n})=>[n.name,n.ip,...(n.subnets||[]).map(s=>s.cidr)].join(' ').toLowerCase().includes(query))
  return result.map(({n,i})=>'<button type="button" class="pick-device" data-do="seek:'+i+'"><i class="dot '+(n.online?'good':'idle')+'"></i><span>'+esc(n.name)+'</span>'+mono(n.ip)+I('chevron-right',15)+'</button>').join('')||'<div class="empty">未找到设备</div>'
 }
+const tsPageSize=()=>cfg.peers.length?8:12
+const wgPageSize=4
 function topology(){
- const all=devices(),t=state.ts,p=cfg.peers
+ const all=devices(),t=state.ts,p=cfg.peers,limit=tsPageSize()
+ tOffset=tOffset<all.length?Math.floor(tOffset/limit)*limit:0
  if(offset>=p.length)offset=0
- if(tOffset>=all.length)tOffset=0
- const left=all.slice(tOffset,tOffset+5),right=p.slice(offset,offset+3)
- const angles=[[],[180],[210,150],[180,270,90],[216,288,72,144],[180,240,300,120,60]][left.length]
- const mAngles=left.length===4?[210,287,73,150]:angles
- const cx=466,cy=232,r=191
- const at=(x,y)=>'--x:'+(x/12)+'%;--y:'+(y/4.64)+'%;'
- const compact=a=>'--dx:'+(-.34*Math.sin(a*Math.PI/180))+';--dy:'+(.5+.34*Math.cos(a*Math.PI/180))+';'
- const xy=a=>[cx+r*Math.cos(a*Math.PI/180),cy+r*Math.sin(a*Math.PI/180)]
  function pager(i,n,k,side){
   return n>k?'<div class="pager">'+small(side+'prev','上一组','chevron-left')+(1+i/k)+' / '+Math.ceil(n/k)+small(side+'next','下一组','chevron-right')+'</div>':''
  }
- function card(id,on,icon,title,sub,color){
-  return '<button class="branch" data-do="'+id+'" title="'+esc(title)+'"><span class="pic '+(on?color:'slate')+'">'+I(icon,19)+'</span><span><b>'+esc(title)+'</b>'+(id==='tab:1'&&cfg.enabled?'<span class="addr-stack">'+mono('TS '+sub)+mono('WG '+cfg.address.split('/')[0])+'</span>':mono(sub))+'</span><i class="dot '+(on?'good':'idle')+'"></i></button>'
+ function station(b,i,ts){
+  const up=ts?t.running&&b.online:alive(b)
+  const path=ts?(up?(b.path&&b.path!=='—'?b.path:'在线'):'离线'):ago(b)
+  const card='<button class="branch" data-do="'+(ts?'device:':'peer:')+i+'" title="'+esc(b.name+' · '+path)+'"><span class="pic '+(up?(ts?'blue':'mint'):'slate')+'">'+I(ts?osIcon(b.os):'router',17)+'</span><span class="identity"><b>'+esc(b.name)+'</b>'+mono(b.ip)+'</span><span class="device-state"><i class="dot '+(up?'good':'idle')+'"></i>'+esc(path)+'</span></button>'
+  return '<div class="station '+(ts?'peer':'wg')+'-station">'+card+tree(b,i,ts)+'</div>'
  }
- const spoke=(a,up)=>{const [x,y]=xy(a);return '<line x1="'+cx+'" y1="'+cy+'" x2="'+x+'" y2="'+y+'" class="spoke'+(up?'':' off')+'"/>'}
- const ring='<circle cx="466" cy="232" r="191" class="orbit-ring"/><circle cx="466" cy="232" r="86" class="orbit-core"/>'+angles.map((a,i)=>spoke(a,t.running&&left[i].online)).join('')+spoke(0,t.running)
- const peers=left.map((b,i)=>{
-  const [x,y]=xy(angles[i])
-  return '<div class="station peer-station '+(x<cx-1?'west':'east')+'" style="'+at(x,y)+compact(mAngles[i])+'">'+card('device:'+(tOffset+i),b.online,osIcon(b.os),b.name,b.ip,'blue')+tree(b,tOffset+i,true)+'</div>'
- }).join('')
- const yBranch=i=>cy+(i-(right.length-1)/2)*112
- const line=(y,up)=>'<path class="wg-path'+(up?'':' off')+'" d="M657 232H749 C806 232 779 '+y+' 826 '+y+' H922"/>'
- const uplinks=right.length?right.map((b,i)=>line(yBranch(i),alive(b))).join(''):line(cy,false)
- const branches=right.map((b,i)=>'<div class="station east wg-station" style="'+at(922,yBranch(i))+'">'+card('peer:'+(offset+i),alive(b),'router',b.name,b.ip,'mint')+tree(b,offset+i,false)+'</div>').join('')
  const control=t.controller||''
  const name=!control?'控制平面':/^(?:[^.]+\.)*tailscale\.com$/i.test(control)?'Tailscale':'Headscale'
- const center='<button data-do="tab:2" class="controller" style="'+at(cx,cy)+'" title="'+esc(control||t.state)+'"><span class="control-icon">'+I('server',25)+'</span><strong>'+name+'</strong><small>'+esc(control||'未连接')+'</small></button>'
- const gateway='<div class="station gateway" style="'+at(cx+r,cy)+compact(0)+'"><small class="gateway-label">OpenWrt 旁路机</small>'+card('tab:1',t.running,'router',t.host||'OpenWrt',t.ip||'未连接','blue')+
-  (cfg.mesh&&cfg.enabled&&cfg.lan?'<button class="local-net" data-do="tab:3" title="中心 LAN"><span class="local-label">LAN</span>'+mono(cfg.lan)+'</button>':'')+'</div>'
- const bar='<div class="graphbar'+(p.length>3?' paged':'')+'"><div class="cap"><i class="ts"></i>Tailscale 对端<em>'+t.total+'</em>'+pager(tOffset,all.length,5,'ts')+(all.length>5?small('locate','查找设备或子网','search'):'')+'</div><div class="cap flank"><i class="wg"></i>WireGuard 分支<em>'+p.length+'</em>'+pager(offset,p.length,3,'')+'</div><div class="cap lan-head">分支 LAN</div></div>'
- const svg='<svg class="diagram" viewBox="0 0 1200 464" aria-hidden="true">'+ring+uplinks+'</svg>'
- const mini='<svg class="mini-diagram" viewBox="0 0 100 100" aria-hidden="true"><circle class="orbit-ring" cx="50" cy="50" r="34"/>'+[0,...mAngles].map(a=>'<line class="spoke" x1="50" y1="50" x2="'+(50-34*Math.sin(a*Math.PI/180))+'" y2="'+(50+34*Math.cos(a*Math.PI/180))+'"/>').join('')+'</svg>'
- const graph='<div class="topo-bg">'+bar+'<div class="graphwrap"><div class="scene">'+svg+mini+center+peers+gateway+'<div class="wg-group">'+(branches||'<div class="station wg-station empty-wg" style="'+at(922,cy)+'">'+button('peer:new','添加分支','plus','outline')+'</div>')+'</div></div></div></div>'
- const strip='<div class="strip"><span><i class="control-key"></i>控制关系</span><span><i class="lan-key"></i>子网</span><span><i class="wg-key"></i>WireGuard</span>'+'<span>'+I('move-horizontal',15)+'MTU '+mono((t.mtu||'—')+' / '+cfg.mtu)+'</span><span>分支池 '+mono(cfg.pool)+'</span></div>'
- return panel('网络拓扑',graph+strip,button('strategy',esc(mode()),'settings-2','link'),'topology')
+ const center='<button data-do="tab:2" class="controller" title="'+esc(control||t.state)+'"><span class="pic blue">'+I('server',19)+'</span><span class="identity"><strong>'+name+'</strong><small>'+esc(control||'未连接')+'</small></span></button>'
+ const lan=cfg.lan||state.lan?.[0]
+ const addr=(id,key,value)=>'<button data-do="'+id+'" class="gw-address '+(key==='LAN'?'local-net':'')+'"><span class="local-label">'+key+'</span>'+mono(value)+'</button>'
+ const gateway='<div class="gateway"><button class="host-name" title="WireGuard 设置" data-do="tab:1"><span class="pic mint">'+I('router',19)+'</span><b>'+esc(t.host||'OpenWrt')+'</b></button><div class="addr-stack">'+addr('tab:2','TS',t.ip||'未连接')+(cfg.enabled?addr('tab:1','WG',cfg.address.split('/')[0]):'')+(lan?addr('tab:3','LAN',lan):'')+'</div></div>'
+ const hub='<div class="map-head">'+center+'<span class="control-line" title="控制关系"></span>'+gateway+'</div>'
+ const left=all.slice(tOffset,tOffset+limit).map((b,i)=>station(b,i+tOffset,true)).join('')
+ const right=p.slice(offset,offset+wgPageSize).map((b,i)=>station(b,i+offset,false)).join('')
+ const peers='<div class="ts-group"><div class="cap"><i class="ts"></i>Tailscale 对端<em>'+(t.total||0)+'</em>'+(all.length?small('locate','查找设备或子网','search'):'')+pager(tOffset,all.length,limit,'ts')+'</div><div class="stations">'+(left||'<div class="no-nodes">'+(t.running?'暂无可见对端':button('tab:2','连接 Tailscale','network','link'))+'</div>')+'</div></div>'
+ const branches=p.length?'<div class="wg-group"><div class="cap"><i class="wg"></i>WireGuard 分支<em>'+p.length+'</em>'+pager(offset,p.length,wgPageSize,'')+'</div><div class="stations">'+right+'</div></div>':''
+ const strip='<div class="strip"><span><i class="dot good"></i>在线 / 活跃</span><span><i class="dot idle"></i>离线 / 空闲</span><span>TS MTU '+mono(t.mtu||'—')+'</span>'+(cfg.enabled?'<span>WG MTU '+mono(cfg.mtu)+'</span>':'')+'</div>'
+ return panel('网络拓扑','<div class="scene'+(!p.length?' ts-only':'')+'">'+hub+'<div class="map-groups">'+peers+branches+'</div></div>'+strip,button('strategy',esc(mode()),'settings-2','link'),'topology')
 }
 function device(i){
  const n=devices()[i]
@@ -131,35 +119,54 @@ function strategy(){
 function peerTable(full){
  let list=cfg.peers.map((b,i)=>[b,i]).filter(([b])=>[b.name,b.ip,...subnets(b)].join(' ').toLowerCase().includes(filter.toLowerCase()))
  let headers=['分支名称','隧道 IP','远端子网','握手状态','最近握手','接收 / 发送','子网发布','操作']
- return panel('分支节点 <em>'+cfg.peers.length+'</em>',table(headers,list.map(([b,i])=>{
+ return panel('分支节点 <em>'+cfg.peers.length+'</em>',dataTable(headers,list.map(([b,i])=>{
  let st=state.stats[b.key]||{rx:0,tx:0}
- return `<tr><td><button class="link node" data-do="peer:${i}">${I('router',17)}${esc(b.name)}</button></td><td>${mono(b.ip)}</td><td><button class="link subnet-link" data-do="wgnets:${i}">${mono(b.cidr)}${b.extra?.length?'<em>+'+b.extra.length+'</em>':''}</button></td><td>${status(b)}</td><td>${ago(b)}</td><td>${fmt(st.rx)} <span class="dim">/</span> ${fmt(st.tx)}</td><td>${toggle('toggle:'+i,b.publish,'发布 '+b.name)}</td><td><div class="actions">${small('peer:'+i,'编辑分支','pencil')}${small('profile:'+i,'客户端配置','file-down')}${full?small('del:'+i,'删除分支','trash-2'):''}</div></td></tr>`
- }),filter?'未找到匹配的分支':'尚未添加 WireGuard 分支'),'<div class="search">'+I('search',15)+'<input id="search" placeholder="搜索名称或网段" value="'+esc(filter)+'"></div>','peers')
+ return [button('peer:'+i,esc(b.name),'router','link node'),mono(b.ip),button('wgnets:'+i,mono(b.cidr)+(b.extra?.length?'<em>+'+b.extra.length+'</em>':''),'','link subnet-link'),status(b),ago(b),fmt(st.rx)+' <span class="dim">/</span> '+fmt(st.tx),toggle('toggle:'+i,b.publish,'发布 '+b.name),'<div class="actions">'+small('peer:'+i,'编辑分支','pencil')+small('profile:'+i,'客户端配置','file-down')+(full?small('del:'+i,'删除分支','trash-2'):'')+'</div>']
+ }),filter?'未找到匹配的分支':'尚未添加 WireGuard 分支'),'<div class="search">'+I('search',15)+'<input id="search" aria-label="搜索分支" placeholder="搜索名称或网段" value="'+esc(filter)+'"></div>','peers wide-grid')
 }
 function home(){
  const s=state,t=s.ts,peers=cfg.peers
  const count=peers.filter(alive).length,stat=peers.reduce((v,p)=>v+(s.stats[p.key]?.rx||0)+(s.stats[p.key]?.tx||0),0)
+ const v4=s.table52?.['4']?.length,v6=s.table52?.['6']?.length
+ const traffic=peers.length?card('分支总流量',fmt(stat).replace(' ',' <span>')+'</span>','累计接收与发送','arrow-left-right','sky'):
+  card('Tailscale 路由',v4==null||v6==null?'—':(v4+v6)+' <span>条</span>','IPv4 '+(v4??'—')+' · IPv6 '+(v6??'—'),'arrow-left-right','sky')
  return '<div class="metrics">'+
  card('Tailscale 设备',(t.online||0)+' <span>/ '+(t.total||0)+'</span>',t.running?'在线设备 / 可见对端':esc(t.state),'network','blue')+
- card('WireGuard 分支',count+' <span>/ '+peers.length+'</span>','近 3 分钟内握手','waypoints','mint')+
+ card('WireGuard 分支',peers.length?count+' <span>/ '+peers.length+'</span>':'0 <span>个</span>',peers.length?'近 3 分钟内握手':s.running?'等待接入分支':'服务端未运行','waypoints','mint')+
  card('本机发布子网',t.routes.filter(r=>!r.endsWith('/0')).length+' <span>条</span>',state.Service?.FW4Managed&&state.config.enabled?'中心转发 · 保留源地址':t.ready?(t.snat?'SNAT 已开启':'SNAT 已关闭'):'未读取客户端偏好','route','violet')+
- card('隧道总流量',fmt(stat).replace(' ',' <span>')+'</span>','累计接收与发送','arrow-left-right','sky')+'</div>'+
- topology()+peerTable(false)
+ traffic+'</div>'+
+ topology()+(peers.length?peerTable(false):'')
 }
 
 function wg(){
- let s=state
- return panel('服务端配置',info([['接口状态',s.running?pill('运行中'):pill('未运行','gray')],['托管接口',mono('wgway')],['隧道地址',mono(cfg.address)],['监听端口',mono(cfg.port+' / UDP')],['WireGuard MTU',mono(cfg.mtu)],['Tailscale MTU',mono(state.ts.mtu||'—')],['公网入口',mono(cfg.endpoint||'未填写')],['服务端公钥',s.public?'<div class="pubkey">'+mono(s.public)+small('copykey','复制公钥','copy')+'</div>':'首次启用并应用后生成']]),button('server','编辑服务端','settings-2'))+peerTable(true)
+ const s=state
+ const live=s.running?pill('运行中'):pill('未运行','gray')
+ const summary=info([['接口状态',live],['隧道地址',mono(cfg.address)],['监听端口',mono(cfg.port+' / UDP')],['公网入口',mono(cfg.endpoint||'未填写')]])
+ const keys=info([['托管接口',s.running?mono('wgway'):'未运行'],['WireGuard MTU',mono(cfg.mtu)],['Tailscale MTU',mono(s.ts.mtu||'—')],['服务端公钥',s.public?'<div class="pubkey">'+mono(s.public)+small('copykey','复制公钥','copy')+'</div>':'首次应用后生成']])
+ const server=panel('中心服务器',summary+fold('公钥与接口详情',keys),button('server','编辑服务端','settings-2'))
+ const empty=panel('接入第一个分支',note('先确认中心的公网入口和 UDP 端口。添加分支并应用后，下载配置文件，导入分支设备。分支无需公网地址。','waypoints'),button('strategy','组网策略','settings-2','link'))
+ return server+(cfg.peers.length?peerTable(true):empty)
+}
+let tsView='client',deviceQuery=''
+const nodeAction=(action,label,icon,kind='')=>button('node:'+action,label,icon,kind)
+const note=(body,icon='info')=>'<div class="route-note">'+I(icon,16)+'<span>'+body+'</span></div>'
+const fold=(title,body)=>'<details class="more"><summary>'+I('chevron-right',16)+title+'</summary>'+body+'</details>'
+function switchBar(tabs,active,extra=''){
+ return '<div class="route-toolbar"><div class="route-switch" role="group" aria-label="'+pages[tab][0]+'视图">'+tabs.map(([key,title])=>'<button type="button" data-do="section:'+key+'" aria-pressed="'+(active===key)+'">'+title+'</button>').join('')+'</div>'+extra+'</div>'
+}
+function manager(){
+ const t=state.ts,svc=state.Service||{}
+ return svc.FW4Managed?(t.NetfilterMode===0?'WayGate · fw4':'管理模式不一致'):['手动维护','仅生成规则','Tailscale 自动'][t.NetfilterMode]||'未读取'
 }
 function nodePanel(){
  const t=state.ts,svc=state.Service||{}
- const item=(action,label,icon)=>button('node:'+action,label,icon)
- const actions=[
-  ...(t.running?[item('routes','发布路由','route'),item('exit','出口节点','globe'),item('policy','访问与中继','shield-check'),item('dns','DNS 策略','network')]:[]),
-  item('daemon','守护进程','settings-2'),...(svc.FW4Managed?[]:[item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check')]),
-  ...(svc.AutoFirewall&&!svc.FW4Managed&&t.running?[item('takeover','交给 WayGate 管理','shield-check')]:[]),
-  item('account','账号与连接','user'),item('logs','运行日志','file-text')]
- return panel('节点管理',info([['防火墙管理',svc.FW4Managed?(t.NetfilterMode===0?'WayGate · fw4':'模式不一致，请恢复管理'):['手动维护','仅生成规则','Tailscale 自动'][t.NetfilterMode]||'未读取'],['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('设备与地址由 tailscaled 维护，可在「网络 → 接口」查看只读卡片。'+(svc.FW4Managed?'WayGate 已接管防火墙，由 OpenWrt fw4 执行规则。启用中心转发无需切换。':svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>'+(svc.FW4Managed?'<details style="margin-top:16px"><summary>高级设置 · 防火墙维护</summary>'+helper('日常组网无需切换。卸载或排障前如需交回管理，请先停用 WireGuard。')+item('release','恢复 Tailscale 管理','shield-check')+'</details>':''))
+ const details=info([['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['版本',mono(t.Version?.split('-')[0]||'—')],['Tailnet',mono(t.Tailnet||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['开机启动',svc.Boot?'已启用':'未启用'],['IPv4 转发',state.forward?'启用':'关闭'],['子网转发',svc.FW4Managed&&state.config.enabled?'保留源地址，出口转换':!t.ready?'未读取':t.snat?'SNAT 已开启':'SNAT 已关闭']])
+ const tools=t.running?button('settings','客户端设置','settings-2'):t.state==='Stopped'?button('resume','恢复连接','network','primary'):button('join','注册节点','plus','primary')
+ const summary=info([['连接状态',t.running?pill('已连接'):pill(esc(t.state||'未连接'),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['当前出口',mono(currentExit()||'未选择')],['防火墙管理',manager()],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']])
+ const group=(label,items)=>'<div class="tool-group"><b>'+label+'</b><div>'+items.join('')+'</div></div>'
+ const network=t.running?group('网络',[nodeAction('routes','发布路由','route'),nodeAction('exit','出口节点','globe'),nodeAction('policy','访问与中继','shield-check'),nodeAction('dns','DNS 策略','network')]):''
+ const maintenance=group('管理',[nodeAction('account','账号与连接','user'),nodeAction('daemon','守护进程','settings-2'),nodeAction('logs','运行日志','file-text'),button('tab:4','防火墙','shield-check')])
+ return panel('本机连接',summary+fold('设备详情与转发状态',details+note('tailscaled 管理虚拟设备和地址，可在「网络 → 接口」查看。')),tools)+panel('常用操作',network+maintenance)
 }
 function currentExit(){
  const t=state.ts
@@ -229,16 +236,37 @@ async function submitNode(action,d){
   if(url.protocol!=='https:')throw Error('授权地址无效')
   return dialog('authorization','浏览器授权','<a rel="noopener noreferrer" target="_blank" href="'+esc(url.href)+'">打开授权页面 ↗</a>'+helper('完成登录后关闭此窗口并刷新状态。请勿分享授权链接。'),'')
  }
+ if(action==='routes')tsView='subnets'
  close();await refresh();notify('节点设置已应用')
 }
-function ts(){
+function deviceRows(){
+ const key=deviceQuery.trim().toLowerCase()
+ const rows=devices().flatMap((n,i)=>{
+  if(key&&![n.name,n.ip,n.os,...(n.IPs||[]),...(n.subnets||[]).map(s=>s.cidr)].join(' ').toLowerCase().includes(key))return []
+  return [[button('device:'+i,esc(n.name),osIcon(n.os),'link node'),mono(n.ip),n.subnets?.length?button('device:'+i,n.subnets.length+' 个','network','link'):'—',esc(n.os),n.online?pill('在线'):pill('离线','gray'),esc(n.path),button('ping:'+i,'Ping','activity','link')]]
+ })
+ return dataTable(['设备','地址','代理子网','系统','状态','链路','诊断'],rows,key?'未找到匹配设备':'当前没有可见对端')
+}
+function tsDevices(){
  const t=state.ts
- const tools=t.running?button('settings','客户端设置','settings-2'):t.state==='Stopped'?button('resume','恢复连接','network','primary'):button('join','注册节点','plus','primary')
- const devicesTable=table(['设备','地址','代理子网','操作系统','状态','数据链路','诊断'],devices().map((n,i)=>'<tr><td>'+button('device:'+i,esc(n.name),osIcon(n.os),'link node')+'</td><td>'+mono(n.ip)+'</td><td>'+(n.subnets?.length?button('device:'+i,n.subnets.length+' 个','network','link'):'—')+'</td><td>'+esc(n.os)+'</td><td>'+(n.online?pill('在线'):pill('离线','gray'))+'</td><td>'+esc(n.path)+'</td><td>'+button('ping:'+i,'Ping','activity','link')+'</td></tr>'),'无可见对端')
- return panel('本机客户端',info([['连接状态',t.running?pill('已连接'):pill(esc(t.state),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['Tailscale IP',mono(t.ip||'—')],['子网 SNAT',state.Service?.FW4Managed&&state.config.enabled?'组网保留源地址，出口转换':!t.ready?'未知':t.snat?pill('已启用'):pill('已关闭','gray')],['IPv4 转发',state.forward?pill('已启用'):pill('未启用','amber')],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']]),tools)+nodePanel()+
- panel('对端设备 <em>'+(t.online||0)+' / '+(t.total||0)+'</em>',devicesTable+(t.total>devices().length?helper('仅列出前 256 台可见设备。'):''),button('netcheck','中继与网络检测','activity'))+
- panel('子网发布',table(['子网','来源','本机发布','参与组网'],cfg.peers.flatMap((b,i)=>subnets(b).map((d,j)=>'<tr><td>'+mono(d)+'</td><td>'+esc(b.name)+'</td><td>'+(publicRoute({cidr:d})?pill('已发布'):pill('未发布','gray'))+'</td>'+(j?'':'<td rowspan="'+subnets(b).length+'">'+toggle('toggle:'+i,b.publish,b.name)+'</td>')+'</tr>')).concat(t.routes.filter(s=>!cfg.peers.some(b=>subnets(b).includes(s))).map(s=>'<tr><td>'+mono(s)+'</td><td>'+(s===cfg.lan&&cfg.mesh?'中心 LAN':'其他')+'</td><td>'+pill('已发布')+'</td><td>—</td></tr>')),'暂未发布子网'),button('strategy','组网策略','settings-2'))+
- panel('本地邻居',table(['地址','接口','MAC','状态'],(state.neighbors||[]).map(l=>{let a=l.split(/\s+/);return '<tr><td>'+mono(a[0])+'</td><td>'+esc(a[a.indexOf('dev')+1])+'</td><td>'+mono(a.includes('lladdr')?a[a.indexOf('lladdr')+1]:'—')+'</td><td>'+esc(a.at(-1))+'</td></tr>'}),'邻居表为空'))
+ const search='<div class="search">'+I('search',15)+'<input id="device-filter" type="search" aria-label="搜索设备" placeholder="名称、地址或网段" value="'+esc(deviceQuery)+'"></div>'
+ const neighbors=(state.neighbors||[]).map(l=>{const a=l.trim().split(/\s+/);return [mono(a[0]),esc(a.includes('dev')?a[a.indexOf('dev')+1]:'—'),mono(a.includes('lladdr')?a[a.indexOf('lladdr')+1]:'—'),esc(a.at(-1))]})
+ return panel('对端设备 <em>'+(t.online||0)+' / '+(t.total||0)+' 在线</em>','<div class="device-results">'+deviceRows()+'</div>'+(t.total>devices().length?note('仅列出前 256 台可见设备。'):'')+fold('本机邻居表 · '+neighbors.length+' 条',dataTable(['地址','接口','MAC','状态'],neighbors,'邻居表为空')),search,'route-panel wide-grid')
+}
+function tsRoutes(){
+ const t=state.ts
+ const rows=cfg.peers.map((b,i)=>[esc(b.name),subnets(b).map(mono).join('<br>'),subnets(b).map(d=>publicRoute({cidr:d})?pill('已发布'):pill('未发布','gray')).join('<br>'),toggle('toggle:'+i,b.publish,'参与组网 '+b.name)])
+ const others=t.routes.filter(s=>!s.endsWith('/0')&&!cfg.peers.some(b=>subnets(b).includes(s))).map(s=>[mono(s),s===cfg.lan&&cfg.mesh?'中心 LAN':'其他网段',pill('已发布')])
+ const controls=t.running?nodeAction('routes','发布路由','route'):''
+ const exits=t.routes.filter(s=>s.endsWith('/0'))
+ const exit=exits.length?note('本机还发布了默认路由 '+exits.map(mono).join('、')+'，请在「出口节点」中管理。','globe'):''
+ const own=panel('本机发布',dataTable(['子网','来源','本机状态'],others,'暂无独立发布的子网')+exit+note('发布后仍需控制端批准。组网托管的网段由中心转发设置管理。'),controls,'route-panel')
+ return own+(rows.length?panel('WireGuard 分支',dataTable(['分支','子网','本机状态','参与组网'],rows),button('strategy','组网策略','settings-2'),'route-panel'):'')
+}
+function ts(){
+ const views={client:nodePanel,devices:tsDevices,subnets:tsRoutes}
+ const tools=tsView==='devices'?button('netcheck','网络检测','activity','link'):tsView==='subnets'&&state.ts.running?nodeAction('exit','出口节点','globe','link'):''
+ return switchBar([['client','本机设置'],['devices','对端设备'],['subnets','子网发布']],tsView,tools)+views[tsView]()
 }
 function clientForm(join){
  const t=state.ts
@@ -257,45 +285,113 @@ async function diagnosis(id,i){
  info([['UDP',r.udp?'可用':'未检测到'],['IPv4',r.v4?'可用':'未检测到'],['IPv6',r.v6?'可用':'未检测到']])+table(['DERP 区域','编号','区域探测延迟'],r.regions.map(d=>'<tr><td>'+esc(d.name)+(String(r.preferred)===d.id?' · 首选':'')+'</td><td>'+esc(d.id)+'</td><td>'+mono((d.ms/1000).toFixed(2)+' ms')+'</td></tr>'),'未获取区域延迟')
  dialog('test',title,body,'')
 }
-function routes(){
- const link=(path,label)=>demo?'':'<a target="_blank" rel="noopener" href="'+esc(L.url('admin/'+path))+'">'+esc(label)+' ↗</a>'
- const runtime=link(state.routesJSON?'status/routesj':'status/routes','查看 LuCI 生效路由')
- const dynamic=['4','6'].map(af=>{
-  const rows=state.table52?.[af]
-  return '<details><summary>IPv'+af+' · '+(rows?rows.length+' 条':'未读取')+'</summary><pre>'+esc(rows?rows.join('\n')||'暂无路由':'未读取到该路由表')+'</pre></details>'
+let routeView='live'
+const nativeRouteLink=(path,label)=>demo?'':'<a class="route-link" target="_blank" rel="noopener" href="'+esc(L.url('admin/'+path))+'">'+esc(label)+I('external-link',14)+'</a>'
+function dataTable(head,rows,empty){
+ return '<div class="data-grid">'+table(head,rows.map(row=>'<tr>'+row.map((value,i)=>'<td data-label="'+esc(head[i])+'">'+value+'</td>').join('')+'</tr>'),empty)+'</div>'
+}
+function routeRow(line,af){
+ const words=line.trim().split(/\s+/)
+ const value=k=>{const i=words.indexOf(k);return i<0?'':words[i+1]||''}
+ const kinds={unreachable:'不可达',blackhole:'丢弃',prohibit:'禁止访问',throw:'继续查表',local:'本地地址',broadcast:'广播',multicast:'组播',unicast:'单播',anycast:'任播',nat:'地址转换'}
+ const type=Object.prototype.hasOwnProperty.call(kinds,words[0])?words[0]:''
+ const target=words[type?1:0]||'',dev=value('dev'),via=value('via')
+ const guard=type==='unreachable'&&value('metric')==='42760'&&state.config.enabled&&state.config.mesh&&
+  (target==='100.64.0.0/10'||state.config.summary&&target===state.config.pool)
+ const def=target==='default'||target==='0.0.0.0/0'||target==='::/0'
+ const drop=['unreachable','blackhole','prohibit','throw'].includes(type)
+ const many=words.includes('nexthop')
+ const host=!target.includes('/')||target.endsWith(af==='6'?'/128':'/32')
+ const peer=af&&host&&devices().find(d=>[d.ip,...(d.IPs||[])].includes(target.split('/')[0]))
+ let label='',tone='gray'
+ if(guard)label='防环路保护'
+ else if(type&&type!=='unicast')label=kinds[type]
+ else if(def){label='默认出口';tone='blue'}
+ else if(af){
+  if(peer)label=peer.name||'节点地址'
+  else if(target==='100.100.100.100')label='Tailscale 服务'
+  else label=host?'主机路由':'网段路由'
+ }else if(dev==='wgway'){
+  const branch=state.config.peers.find(b=>subnets(b).includes(target)||b.ip===target.replace(/\/32$/,''))
+  label=branch?'分支 · '+branch.name:'WireGuard'
+ }else if((state.lan||[]).includes(target)&&!via){label='本地局域网';tone='green'}
+ else if(value('proto')==='static')label='静态路由'
+ else if(value('scope')==='link')label='直连网段'
+ else label='普通路由'
+ const dest=def?(af==='6'?'::/0':'0.0.0.0/0'):target
+ const hop=many?'多路径':drop?(type==='throw'?'继续查表':'不转发'):via?mono(via):dev==='wgway'||dev==='tailscale0'?'经隧道':dev?'直连':'—'
+ const tag='<span class="route-tag '+tone+'">'+esc(label)+'</span>'
+ return {cells:[mono(dest),tag,hop,mono(many?'多个接口':dev||'—')],guard}
+}
+function routeRaw(key){
+ const lines=key==='main'?state.routes:state.table52?.[key]
+ const title=key==='main'?'IPv4 主路由表':'Tailscale 表 52 · IPv'+key
+ dialog('raw',title+' · 原始数据','<pre>'+esc(lines?.join('\n')||'暂无路由')+'</pre>','')
+}
+function liveRoutes(){
+ const head=['目的网络','用途','下一跳','出口接口']
+ const rows=state.routes.map(line=>routeRow(line))
+ const guard=rows.some(r=>r.guard)?'<div class="route-note">'+I('shield-check',16)+'<span>防环路保护只拦截没有匹配到具体线路的目标，避免流量绕回默认网关。</span></div>':''
+ const raw=k=>button('raw:'+k,'原始数据','file-text','link')
+ const main=panel('IPv4 主路由表 <em>'+rows.length+'</em>',dataTable(head,rows.map(r=>r.cells),'暂无 IPv4 主路由')+guard,rows.length?raw('main'):'','route-panel')
+ const families=['4','6'].map(af=>{
+  const lines=state.table52?.[af]
+  const label='<b>IPv'+af+'</b><span>'+(lines?lines.length+' 条':'未读取')+'</span>'
+  if(!lines?.length)return '<div class="route-family empty-family">'+label+'</div>'
+  return '<details class="route-family"><summary>'+I('chevron-right',16)+label+'</summary>'+
+   dataTable(['目的地址','设备或用途','下一跳','出口接口'],lines.map(line=>routeRow(line,af).cells))+
+   '<div class="route-source">'+raw(af)+'</div></details>'
  }).join('')
-
- return panel('地址规划',info([['节点地址范围',mono('100.64.0.0/10')],['业务地址池',mono(cfg.pool)],['网关 LAN',mono(state.addresses?.[cfg.lan]||'—')],['已分配分支',cfg.peers.filter(p=>subnets(p).some(d=>inside(d,cfg.pool))).length+' 个']]),button('strategy','组网策略','settings-2'))+bypass()+panel('分支自动路由',table(['目标网络','出口','对应对端','运行状态'],prefixes(cfg.peers).map(b=>'<tr><td>'+mono(b.cidr)+'</td><td>'+mono('wgway')+'</td><td>'+esc(b.name)+' · '+mono(b.ip)+'</td><td>'+routeStatus(b.cidr)+'</td></tr>'),'配置分支后由 netifd 自动安装'))+
- panel('LAN 静态路由',table(['目的网段','下一跳','接口','操作'],cfg.static.map((r,i)=>'<tr><td>'+mono(r.cidr)+'</td><td>'+mono(r.gateway)+'</td><td>lan</td><td>'+small('route:'+i,'编辑','pencil')+small('delroute:'+i,'删除','trash-2')+'</td></tr>'),'暂无托管的 LAN 静态路由'),button('route:new','添加路由','plus'))+
- panel('OpenWrt 路由管理',helper('手工静态路由写入 UCI，WireGuard 分支路由由 netifd 根据允许的网段安装。Tailscale 的动态路由在表 52 中，随节点变化更新。')+'<div class="node-tools">'+link('network/routes','配置静态路由')+runtime+'</div>')+
- panel('Tailscale 动态路由 · 表 52',dynamic)+
- panel('IPv4 主路由表','<pre>'+esc(state.routes.join('\n')||'暂无路由')+'</pre>')+
- helper('分支网段通过 WireGuard 的 AllowedIPs 自动下发。LAN 静态路由只用于通过其他本地网关访问的私有网段，不会向 Tailscale 发布。')
+ return main+panel('Tailscale 动态路由 <em>表 52</em>',families,'','route-panel')
+}
+function configuredRoutes(){
+ const list=cfg.static.map((r,i)=>[mono(r.cidr),mono(r.gateway),mono('lan'),small('route:'+i,'编辑','pencil')+small('delroute:'+i,'删除','trash-2')])
+ const lan=panel('LAN 静态路由 <em>'+list.length+'</em>',dataTable(['目的网段','下一跳','接口','操作'],list,'需要通过局域网内的其他网关访问网段时，可在这里添加路由。')+
+  '<div class="route-note">'+I('info',16)+'<span>这里只列出 WayGate 管理的静态路由。应用后写入 OpenWrt，不会自动发布到 Tailscale。</span></div>',button('route:new','添加路由','plus','primary'),'route-panel')
+ const branches=prefixes(cfg.peers).map(b=>[mono(b.cidr),esc(b.name),mono(b.ip),routeStatus(b.cidr)])
+ const wg=branches.length?panel('WireGuard 分支路由 <em>'+branches.length+'</em>',dataTable(['目的网段','分支','隧道地址','本机状态'],branches)+
+  '<div class="route-note">'+I('info',16)+'<span>启用后由 OpenWrt 根据分支网段自动安装到 wgway，无需重复添加静态路由。</span></div>',button('tab:1','管理分支','waypoints','link'),'route-panel'):''
+ return lan+wg+panel('地址规划',info([['中心 LAN',mono(cfg.lan||'未选择')],['网关地址',mono(state.addresses?.[cfg.lan]||'未检测到')],['节点地址范围',mono('100.64.0.0/10')],['分支地址池',mono(cfg.pool)],['池内分支',cfg.peers.filter(p=>subnets(p).some(d=>inside(d,cfg.pool))).length+' 个']]),button('strategy','组网策略','settings-2','link'),'route-panel')
+}
+function bypass(){
+ if(!cfg.mesh||!cfg.enabled)return panel('主路由回程','<div class="route-note">'+I('info',16)+'<span>WireGuard 已停用，启用中心转发后可在这里查看和导出回程清单。</span></div>',button('tab:1','WireGuard','waypoints','link'),'route-panel')
+ const ip=state.addresses?.[cfg.lan],list=gatewayList()
+ const rows=list.map(d=>[mono(d),mono(ip||'未检测到'),d==='100.64.0.0/10'?'Tailscale 节点':(cfg.remote||[]).includes(d)?'远端子网':d===cfg.pool?'分支汇总':'分支网段'])
+ const guide=ip?'如果本机是旁路由，请在上游主路由核对以下静态路由。下一跳填本机的 LAN 地址 '+mono(ip)+'。':'未检测到本机 LAN 地址，请先核对组网策略。'
+ return panel('主路由回程清单 <em>'+list.length+'</em>','<div class="route-note">'+I('router',17)+'<span>'+guide+' 这里仅生成清单，不会修改主路由。</span></div>'+dataTable(['目的网段','下一跳','用途'],rows),ip?button('csv','导出 CSV','download'):'','route-panel')
+}
+function routes(){
+ const tabs=[['live','生效路由'],['config','路由配置'],['return','主路由回程']]
+ const views={live:liveRoutes,config:configuredRoutes,return:bypass}
+ const jump=routeView==='live'?nativeRouteLink(state.routesJSON?'status/routesj':'status/routes','查看 LuCI 生效路由'):routeView==='config'?nativeRouteLink('network/routes','配置 LuCI 静态路由'):''
+ return switchBar(tabs,routeView,jump)+views[routeView]()
 }
 function firewall(){
  const p=cfg.peers.filter(pub),on=cfg.enabled&&cfg.wan!=='closed'
  const rules=[]
- const add=(action,src,dest,result='允许')=>rules.push('<tr><td>'+action+'</td><td>'+esc(src)+'</td><td>'+esc(dest)+'</td><td>'+pill(result,result==='拒绝'?'gray':'green')+'</td></tr>')
- if(on)add('公网接入',cfg.zone+' · '+ingress[cfg.wan],'本机 UDP '+cfg.port)
+ const add=(action,src,dest,result='允许')=>rules.push([action,esc(src),esc(dest),pill(result,result==='拒绝'?'gray':'green')])
+ if(on)add('UDP 入站',cfg.zone+' · '+ingress[cfg.wan],'本机 UDP '+cfg.port)
  if(cfg.mesh&&cfg.enabled){
   add('双向转发','Tailscale',cfg.lan)
   for(const b of prefixes(p)){add('双向转发','Tailscale',b.cidr);add('双向转发',cfg.lan,b.cidr)}
   if(p.length>1)add('双向转发','已发布的分支','其他已发布分支')
  }
  if(cfg.enabled)add('默认策略','wgate 区域发起','其他转发 / 本机输入','拒绝')
- const auto=state.Service?.AutoFirewall
- const guide=panel('谁可以访问谁？',helper(auto?'检测到 WayGate 自动防火墙区域。默认允许组网设备访问路由器本机，并允许组网设备与本地 LAN 双向转发。只有需要这种互访时才启用。':'未检测到 WayGate 自动防火墙区域。若只需访问路由器本机，无需为此开放整个 LAN。')+
- helper('实际能否访问还取决于控制端权限、路由审批和设备防火墙。注册时的自动管理仅负责 Tailscale 自身规则。下方是 WireGuard 的入口和分支规则，不是整台设备的防火墙清单。'))
- return guide+panel('WireGuard 公网接入',helper(on?'允许外部设备向指定 UDP 端口发起隧道握手，连接仍需匹配密钥。':'当前策略不新增公网入口。已有规则不受此选项影响。')+info([['入口区域',on?mono(cfg.zone):'未新增放行'],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['端口',mono(cfg.port)],['隧道内协议','IPv4'],['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]]),button('server','编辑入口','settings-2'))+panel('WireGuard 分支规则 · '+(dirty()?'草稿':'已保存'),table(['用途','来源','目标','动作'],rules,'未启用服务端'),button('strategy','组网策略','settings-2'))
-}
-function bypass(){
- if(!cfg.mesh||!cfg.enabled)return ''
- const ip=state.addresses?.[cfg.lan]
- const list=gatewayList()
- return panel('主路由回程清单',table(['目的网段','下一跳','位置'],list.map(d=>'<tr><td>'+mono(d)+'</td><td>'+mono(ip||'未检测到')+'</td><td>中心 LAN 主路由</td></tr>')),button('csv','导出清单','download'))
+ const svc=state.Service||{},auto=svc.AutoFirewall
+ const fwControl=svc.FW4Managed?fold('高级维护',note('日常组网无需切换。若需交回防火墙管理，请先停用 WireGuard。')+'<div class="node-tools">'+nodeAction('release','恢复 Tailscale 管理','shield-check')+'</div>'):
+ '<div class="node-tools">'+(auto?(state.ts.running?nodeAction('takeover','交给 WayGate 管理','shield-check'):'')+nodeAction('unfirewall','撤销自动防火墙','shield-check'):nodeAction('firewall','配置防火墙','shield-check'))+'</div>'
+ const access=auto?'自动区域允许 Tailscale 设备访问本机，并允许与本地 LAN 双向转发。':'未检测到 WayGate 自动区域。访问范围取决于现有 OpenWrt 规则。'
+ const guide=panel('谁可以访问谁？',info([['防火墙管理',manager()],['Tailscale 自动区域',auto?'已配置':'未配置']])+note(access+' 实际互访还取决于控制端授权、路由审批和设备防火墙。','shield-check')+fwControl)
+ const entrance=!cfg.enabled?'服务端已停用。':on?'允许从所选区域发起 UDP 握手，连接仍需匹配密钥。':'WayGate 不新增入站放行规则。已有规则仍然有效。'
+ const entry=panel('WireGuard 入站',note(entrance,'globe')+info([['入口区域',on?mono(cfg.zone):'未新增放行'],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['监听端口',mono(cfg.port)],['隧道内协议','IPv4']])+fold('传输参数',info([['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]])),button('server','编辑入口','settings-2'))
+ const detail=rules.length?panel('中心转发规则 <em>'+(dirty()?'草稿':'已保存')+'</em>',dataTable(['用途','来源','目标','动作'],rules)+note('这里只列出 WayGate 的组网规则。完整规则请在「网络 → 防火墙」核对。'),button('strategy','组网策略','settings-2','link'),'route-panel'):panel('中心转发规则',note('启用 WireGuard 后显示转发规则。'),button('strategy','组网策略','settings-2','link'))
+ return guide+entry+detail
 }
 function history(){
- return panel('配置变更',table(['时间','操作','结果'],state.events.map(e=>'<tr><td>'+new Date(e.when*1000).toLocaleString('zh-CN',{hour12:false})+'</td><td>'+esc(e.message)+'</td><td>'+(e.ok?pill('成功'):pill('失败','amber'))+'</td></tr>'),'尚无变更'),state.restore&&!dirty()?button('restore','恢复上一版','history'):'')
+ const restore=state.restore&&!dirty()
+ const msg=restore?'可恢复上一版网络、防火墙和托管路由。恢复时连接可能短暂中断。':state.restore?'处理当前草稿后可以恢复上一版。':'当前没有与本机配置匹配的回滚快照。'
+ const log=state.events.map(e=>[esc(new Date(e.when*1000).toLocaleString('zh-CN',{hour12:false})),esc(e.message),e.ok?pill('成功'):pill('失败','amber')])
+ return panel('配置回滚',note(msg,'history'),restore?button('restore','恢复上一版','history'):'')+panel('最近操作 <em>'+log.length+'</em>',dataTable(['时间','操作','结果'],log,'应用配置后，操作记录会显示在这里。'),'','route-panel event-log')
 }
 function render(){
  const t=pages[tab],s=state
@@ -310,7 +406,7 @@ function render(){
  ${dirty()?'<div class="draft"><span>'+I('circle-dot',17)+'配置草稿 · 尚未应用</span><div class="actions">'+button('discard','放弃')+button('check','查看并应用','check','primary')+'</div></div>':''}
  ${s?.block?helper(esc(s.block),'warning'):''}
  ${s&&message?helper(esc(message),'warning'):''}
- ${s&&!s.exists&&!cfg.enabled&&tab<2?helper('首次使用，请先设置 WireGuard 隧道地址、端口和公网入口。 '+button('server','设置服务端','arrow-right','link')):''}
+ ${s&&!s.exists&&!cfg.enabled&&tab===1?helper('首次使用，请先设置 WireGuard 隧道地址、端口和公网入口。 '+button('server','设置服务端','arrow-right','link')):''}
  ${pendingFiles()}${content}</article></main><div id="dialog">${overlay}</div><div role="status" id="toast">${esc(notice)}</div></div>`
 }
 function notify(text){
@@ -445,7 +541,7 @@ async function click(id,i){
  if(id==='node')return nodeDialog(i)
  if(id==='addlan'){const area=el('[name=routes]');area.value=[...new Set([...area.value.split(/[\s,]+/),state.lan[i]].filter(Boolean))].join('\n');return}
  if(id==='locate')return dialog('locate','定位 Tailscale 设备','<input name="locate" type="search" placeholder="设备名称、IP 或代理子网" autocomplete="off" aria-label="查找设备或子网"><div class="choices">'+matches('')+'</div>','')
- if(id==='seek'){tOffset=Math.floor(+i/5)*5;close();render();el('.peer-station [data-do="device:'+i+'"]')?.focus({preventScroll:true});return}
+ if(id==='seek'){tOffset=Math.floor(+i/tsPageSize())*tsPageSize();close();render();el('.peer-station [data-do="device:'+i+'"]')?.focus({preventScroll:true});return}
  if(id==='device')return device(+i)
  if(id==='wgnets')return branchSubnets(+i)
  if(id==='csv'){let ip=state.addresses?.[cfg.lan];if(!ip)return notify('未检测到旁路机地址');return download('destination,gateway\n'+gatewayList().map(n=>n+','+ip).join('\n'),'waygate-routes.csv')}
@@ -454,11 +550,13 @@ async function click(id,i){
  if(id==='settings'||id==='join')return clientForm(id==='join')
  if(id==='pause'||id==='resume')return dialog(id,id==='pause'?'暂停 Tailscale':'恢复 Tailscale',id==='pause'?helper('通过 Tailscale 管理的会话会断开。','warning'):'连接到已注册的控制服务器。','确认')
  if(id==='strategy')return strategy()
- if(id==='tsnext'||id==='tsprev'){let n=Math.ceil(devices().length/5);tOffset=((tOffset/5+(id==='tsnext'?1:n-1))%n)*5;return render()}
- if(id==='tab'){tab=+i;filter='';offset=0;render();el('article').scrollIntoView?.({block:'nearest'});return}
+ if(id==='tsnext'||id==='tsprev'){let size=tsPageSize(),n=Math.ceil(devices().length/size);tOffset=((tOffset/size+(id==='tsnext'?1:n-1))%n)*size;return render()}
+ if(id==='section'){if(tab===2)tsView=i;else routeView=i;render();el('[data-do="section:'+i+'"]').focus({preventScroll:true});return}
+ if(id==='raw')return routeRaw(i)
+ if(id==='tab'){tab=+i;routeView='live';tsView='client';deviceQuery='';filter='';offset=0;render();el('article').scrollIntoView?.({block:'nearest'});return}
  if(id==='refresh')return refresh()
  if(id==='expand'){expanded=!expanded;return render()}
- if(id==='next'||id==='prev'){let n=Math.ceil(cfg.peers.length/3);offset=((offset/3+(id==='next'?1:n-1))%n)*3;return render()}
+ if(id==='next'||id==='prev'){let n=Math.ceil(cfg.peers.length/wgPageSize);offset=((offset/wgPageSize+(id==='next'?1:n-1))%n)*wgPageSize;return render()}
  if(id==='server')return server()
  if(id==='peer'){if(!cfg.enabled&&i==='new'){server();return notify('请先启用 WireGuard 服务端')}return peer(i)}
  if(id==='route'){
@@ -519,7 +617,7 @@ async function act(fn){
 root.addEventListener('click',e=>{let b=e.target.closest('[data-do]');if(!b)return;e.preventDefault();act(()=>click(...b.dataset.do.split(':')))})
 root.addEventListener('submit',e=>{e.preventDefault();act(()=>submit(e.target))})
 root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy){if(modal)close();else if(expanded){expanded=false;render()}}})
-root.addEventListener('input',e=>{if(e.target.name==='locate'){el('.choices').innerHTML=matches(e.target.value);return}if(e.target.id==='search'){filter=e.target.value;let pos=e.target.selectionStart;el('.peers').outerHTML=peerTable(tab===1);el('#search').focus();el('#search').setSelectionRange(pos,pos)}})
+root.addEventListener('input',e=>{if(e.target.id==='device-filter'){deviceQuery=e.target.value;el('.device-results').innerHTML=deviceRows();return}if(e.target.name==='locate'){el('.choices').innerHTML=matches(e.target.value);return}if(e.target.id==='search'){filter=e.target.value;let pos=e.target.selectionStart;el('.peers').outerHTML=peerTable(tab===1);el('#search').focus();el('#search').setSelectionRange(pos,pos)}})
 if(!demo){
  const poll=setInterval(()=>{
   if(!root.host.isConnected){clearInterval(poll);for(const k of keys.keys())clearKey(k);return}

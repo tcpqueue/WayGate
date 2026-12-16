@@ -77,7 +77,7 @@ try{
   await click('close')
   console.log('Live topology: Headscale peer with 2 primary routes, both accepted, WG peer with 2 installed LANs')
   await click('tab:2')
-  await click('ping:0')
+  await click('section:devices');await click('ping:0')
   await page.locator('way-gate form tbody').waitFor({timeout:15000})
   await click('close');await click('netcheck')
   await page.locator('way-gate form .kv').waitFor({timeout:19000})

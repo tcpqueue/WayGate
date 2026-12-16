@@ -18,7 +18,7 @@ try{
  assert.ok(await page.locator('.strip .mono').first().isVisible())
  assert.ok(await page.locator('.gateway .local-net').isVisible())
  assert.equal(await page.locator('.controller strong').textContent(),'Headscale')
- assert.equal(await page.locator('.peer-station').count(),5)
+ assert.equal(await page.locator('.peer-station').count(),8)
  assert.equal(await page.locator('.wg-station').count(),3)
  await checkTopology(390)
  await click('locate');await fill('locate','172.27.11.0')
@@ -29,7 +29,9 @@ try{
   await page.setViewportSize({width,height:960})
   const issues=await page.locator('.scene').evaluate(scene=>{
    const area=scene.getBoundingClientRect()
-   const nodes=[...scene.querySelectorAll('.branch,.controller,.net,.local-net')].map(el=>({rect:el.getBoundingClientRect(),name:el.textContent})).filter(o=>o.rect.width)
+   const host=scene.querySelector('.gateway'),lan=host.querySelector('.local-net')
+   if(!lan||lan.scrollWidth>lan.clientWidth+1)throw Error('LAN address clipped')
+   const nodes=[...scene.querySelectorAll('.branch,.controller,.net,.gw-address,.host-name')].map(el=>({rect:el.getBoundingClientRect(),name:el.textContent})).filter(o=>o.rect.width)
    const errors=[]
    for(let [i,{rect:r,name}] of nodes.entries()){
     if(r.x<area.x-1||r.right>area.right+1||r.top<area.top-1||r.bottom>area.bottom+1)errors.push('overflow '+name)
@@ -66,7 +68,15 @@ try{
  await submit();assert.match(await text('#error'),/重叠/)
  await fill('cidr','192.168.5.0/24');await submit()
  await click('check');await submit()
- await click('tab:3');assert.match(await text('section > pre, article pre:visible'),/192.168.5/)
+ await click('tab:0');await page.locator('.gateway .local-net').click();assert.match(await text('.route-panel'),/192\.168\.5/)
+ assert.match(await text('.route-panel'),/防环路保护/)
+ assert.equal(await page.locator('.route-family[open]').count(),0)
+ await click('raw:main');assert.match(await text('form pre'),/unreachable 100\.64/);await click('close')
+ await page.locator('.route-family summary').first().click()
+ assert.match(await text('.route-family[open]'),/Workstation/)
+ await click('raw:4');assert.match(await text('form pre'),/dev tailscale0/);await click('close')
+ await click('section:return');assert.ok(await page.locator('[data-do=csv]').isVisible())
+ await click('section:config');assert.match(await text('article'),/北京分部/)
  await click('route:new');await fill('cidr','192.168.8.0/24');await fill('gateway','192.168.1.254');await submit()
  await click('discard');await click('tab:4');await shot('firewall')
  assert.match(await text('article'),/谁可以访问谁/)
@@ -82,7 +92,7 @@ try{
  await click('tab:2')
  for(const width of [390,1366]){
   await page.setViewportSize({width,height:900})
-  for(const id of ['routes','exit','policy','dns','daemon','account','logs','firewall']){
+  for(const id of ['routes','exit','policy','dns','daemon','account','logs']){
    assert.ok(await page.locator('[data-do="node:'+id+'"] svg > *').count(),id)
    await click('node:'+id)
    assert.ok(await page.locator('form').isVisible())
@@ -91,11 +101,18 @@ try{
    await click('close')
   }
  }
- assert.doesNotMatch(await text('article'),/北京分部/)
+ await click('section:devices')
+ await page.locator('#device-filter').fill('172.25.1.0')
+ assert.equal(await page.locator('.device-results tbody tr').count(),1)
+ await click('device:0');assert.match(await text('form'),/Workstation/);await click('close')
+ await click('section:subnets');assert.doesNotMatch(await text('article'),/北京分部/)
+ await click('tab:4')
+ assert.ok(await page.locator('[data-do="node:firewall"] svg > *').count())
+ await click('node:firewall');assert.match(await text('form'),/自动配置防火墙/);await click('close')
  await click('tab:0');await click('toggle:2');await click('check');await submit()
  await fillSearch()
  async function fillSearch(){await page.locator('#search').fill('深圳');assert.equal(await page.locator('tbody tr').count(),1)}
- for(const count of [0,1,2,3,4,5,7,16,19,256]){
+ for(const count of [0,1,2,3,4,5,7,8,9,16,19,256]){
   await page.evaluate(async n=>{
    const host=document.querySelector('way-gate')
    const next=document.createElement('way-gate')
@@ -103,10 +120,12 @@ try{
    const data=await demo()('status')
    data.ts.devices=Array.from({length:n},(_,i)=>({...data.ts.devices[0],name:'Device-'+(i+1),ip:'100.64.0.'+(i+2)}))
    data.ts.total=n
-   data.config.peers=[...data.config.peers,...data.config.peers].slice(0,Math.min(5,n))
+   data.config.peers=[...data.config.peers,...data.config.peers].slice(0,n===19?0:Math.min(5,n))
    mount(next.attachShadow({mode:'open'}),async()=>JSON.parse(JSON.stringify(data)),true)
   },count)
   for(const width of [320,360,390,768,920,1100,1366,1680])await checkTopology(width)
+  const size=count===19?12:8
+  assert.equal(await page.locator('.peer-station').count(),Math.min(count,size))
   if(count>10){
    await click('locate')
    await fill('locate','Device-'+count)
@@ -114,16 +133,16 @@ try{
    assert.equal(await page.locator('.peer-station .branch:focus b').textContent(),'Device-'+count)
    await click('tsnext')
    await click('tsprev')
-   assert.equal(await page.locator('.peer-station').count(),count%5||5)
+   assert.equal(await page.locator('.peer-station').count(),count%size||size)
    assert.ok((await page.locator('.peer-station b').last().textContent())==='Device-'+count)
    await click('tsnext')
    assert.equal(await page.locator('.peer-station b').first().textContent(),'Device-1')
   }
-  if(count===7){
-   await click('tsnext');assert.equal(await page.locator('.peer-station').count(),2)
-   await click('next');assert.equal(await page.locator('.wg-station').count(),2)
+  if(count===9){
+   await click('tsnext');assert.equal(await page.locator('.peer-station').count(),1)
+   await click('next');assert.equal(await page.locator('.wg-station').count(),1)
    await checkTopology(390)
- await checkTopology(1320)
+   await checkTopology(1320)
   }
  }
  for(const count of [0,1]){
@@ -151,5 +170,15 @@ try{
   assert.ok(preview.peers.every(p=>!('endpoint' in p)))
   await click('close')
  }
- assert.deepEqual(errors,[]);console.log('UI checks passed: radial layout, pagination, 0-256 peers, subnet details and multi-LAN workflow')
+ for(const section of ['0','1','2','2-devices','2-subnets','3','3-config','3-return','4','5']){
+  const [id,part]=section.split('-')
+  await click('tab:'+id)
+  if(part)await click('section:'+part)
+  for(const width of [320,390,740,810,1080,1366]){
+   await page.setViewportSize({width,height:850})
+   const overflow=await page.locator('article').evaluate(e=>[...e.querySelectorAll('.route-switch,.panel,.data-grid .scroll,.gw-address,.scene,.map-groups,.tool-group')].filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1).map(n=>n.className))
+   assert.deepEqual(overflow,[],section+' at '+width)
+  }
+ }
+ assert.deepEqual(errors,[]);console.log('UI checks passed: compact topology, pagination, 0-256 peers, subnet details and multi-LAN workflow')
 }finally{await browser.close()}
