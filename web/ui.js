@@ -246,7 +246,7 @@ function clientForm(join){
  const controls=field('节点名称','host',t.host||'openwrt-gw','','required maxlength="63"')+
  '<div class="row">'+select('接收子网路由','accept',String(!!t.accept),{false:'关闭',true:'启用'})+select('接收 DNS','dns',String(!!t.dns),{false:'关闭',true:'启用'})+'</div>'
  if(!join)return dialog('settings','Tailscale 设置',controls+button('pause','暂停连接','pause'),'保存设置')
- const note=demo?helper('演示模式请勿填写真实密钥。','warning'):(location.protocol==='https:'?'':helper('请用 HTTPS 打开 LuCI 后再提交密钥。','warning'))
+ const note=demo?helper('演示模式请勿填写真实密钥。','warning'):(location.protocol==='https:'?'':helper('当前通过 HTTP 访问 LuCI，密钥将明文传输。建议使用 HTTPS 或仅在可信内网操作。','warning'))
  dialog('join','注册到 Headscale',note+field('控制服务器','server','','','type="url" required placeholder="https://hs.example.com"')+field('预授权密钥','prekey','','','type="password" required minlength="16" maxlength="512" autocomplete="new-password"')+controls+
  '<div class="row">'+select('防火墙模式','firewall','on',{on:'Tailscale + fw4',off:'由 fw4 管理'})+select('开机启动','enable','true',{true:'启用',false:'不修改'})+'</div>','注册并连接')
 }
@@ -471,7 +471,6 @@ async function submit(f){
  if(id==='node')return submitNode(i,d)
  if(id==='locate'){const row=el('.choices .pick-device');if(row)return click('seek',row.dataset.do.split(':')[1]);return}
  if(['settings','join','pause','resume'].includes(id)){
-  if(id==='join'&&!demo&&location.protocol!=='https:')throw Error('请在 HTTPS 管理页提交密钥')
   const payload={revision:state.revision,host:d.host,key:d.prekey,server:d.server,enable:d.enable==='true',accept:d.accept==='true',dns:d.dns==='true',firewall:d.firewall}
   if(id==='join')el('input[name=prekey]').value=''
   el('form button[type=submit]').textContent='处理中…'

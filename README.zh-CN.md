@@ -1,8 +1,8 @@
-# WayGate 0.3.0-r1　旁路组网控制台
+# WayGate 0.3.0-r2　旁路组网控制台
 
 **适用环境**　OpenWrt 25.12 系列、LuCI、APK、netifd、firewall4 和内核 TUN。兼容固件需要提供相同的接口和软件源。已在 25.12.6 x86_64 用户空间验证。iStoreOS、ARM 实机以及其他版本请先在备用设备做验收。
 
-**管理入口**　LuCI → 网络 → WayGate。手工部署前先备份路由器配置，确认有独立的本地管理路径。请从可信 LAN 通过 HTTPS 管理，使用已验证的证书。公网只开放所需的 WireGuard UDP 端口，保持 LuCI、SSH 和 ubus 在可信管理网络内。
+**管理入口**　LuCI → 网络 → WayGate。手工部署前先备份路由器配置，确认有独立的本地管理路径。建议从可信 LAN 通过 HTTPS 管理，使用已验证的证书。HTTP 也可提交预授权密钥，但从浏览器到 LuCI 将明文传输。公网只开放所需的 WireGuard UDP 端口，保持 LuCI、SSH 和 ubus 在可信管理网络内。
 
 ## 安装
 
