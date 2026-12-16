@@ -138,7 +138,7 @@ function explain(){
  }[id]
  const flow=nodes.map((name,i)=>'<span>'+I(nodes.length===3&&i===1?'router':id==='snat'&&!i?'smartphone':'server')+name+'</span>').join(I(id==='snat'?'arrow-right':'arrow-left-right'))
  el('#explain').innerHTML='<div class="guide"><strong>'+title+'</strong><div class="path">'+flow+'</div>'+detail+'</div>'+
- (id==='snat'?'':helper('双向模式会关闭本机所有 Tailscale 发布子网的地址转换和有状态过滤。'+(state.Service?.AutoFirewall?'当前已启用自动防火墙，需先在 Tailscale 页撤销，再应用双向模式。':''),'warning'))
+ (id==='snat'?'':helper('双向模式会关闭本机所有 Tailscale 发布子网的地址转换和有状态过滤。'+(state.Service?.AutoFirewall?'如已由 WayGate 接管，请先恢复 Tailscale 管理。需在 Tailscale 页撤销自动防火墙，再应用双向模式。':''),'warning'))
 }
 function peerTable(full){
  let list=cfg.peers.map((b,i)=>[b,i]).filter(([b])=>[b.name,b.ip,...subnets(b)].join(' ').toLowerCase().includes(filter.toLowerCase()))
@@ -168,9 +168,10 @@ function nodePanel(){
  const item=(action,label,icon)=>button('node:'+action,label,icon)
  const actions=[
   ...(t.running?[item('routes','发布路由','route'),item('exit','出口节点','globe'),item('policy','访问与中继','shield-check'),item('dns','DNS 策略','network')]:[]),
-  item('daemon','守护进程','settings-2'),item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check'),
+  item('daemon','守护进程','settings-2'),svc.FW4Managed?item('release','恢复 Tailscale 管理','shield-check'):item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check'),
+  ...(svc.AutoFirewall&&!svc.FW4Managed&&t.running?[item('takeover','交给 WayGate 管理','shield-check')]:[]),
   item('account','账号与连接','user'),item('logs','运行日志','file-text')]
- return panel('节点管理',info([['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('tailscale0 由 Tailscale 自行管理，不单独创建 LuCI 逻辑接口。可在「网络 → 接口 → 设备」查看。'+(svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>')
+ return panel('节点管理',info([['防火墙管理',svc.FW4Managed?(t.NetfilterMode===0?'WayGate · fw4':'模式不一致，请恢复管理'):['手动维护','仅生成规则','Tailscale 自动'][t.NetfilterMode]||'未读取'],['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('tailscale0 由 Tailscale 自行管理，不单独创建 LuCI 逻辑接口。可在「网络 → 接口 → 设备」查看。'+(svc.FW4Managed?'当前由 fw4 负责双栈地址转换和来源校验。需切换组网策略或卸载时，请先恢复 Tailscale 管理。':svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>')
 }
 function currentExit(){
  const t=state.ts
@@ -203,8 +204,8 @@ async function nodeDialog(action){
  }
  if(action==='policy'){
   return dialog(id,'访问控制与对端中继',pair(yesno('Tailscale SSH','ssh',t.RunSSH),yesno('Web 客户端 · 5252','web',t.RunWebClient))+
-   pair(yesno('阻止入站 · Shields Up','shields',t.ShieldsUp),select('Netfilter','filter',['off','nodivert','on'][t.NetfilterMode??2],{on:'自动管理',nodivert:'仅创建链',off:'关闭'}))+
-   helper('阻止入站会拒绝其他节点主动连接本机。Netfilter 建议选自动管理；仅创建链需要手动接入规则，关闭则由你维护规则。')+
+   pair(yesno('阻止入站 · Shields Up','shields',t.ShieldsUp),select('防火墙管理方式','filter',['off','nodivert','on'][t.NetfilterMode??2],s.FW4Managed?{off:'WayGate 接管（fw4）'}:{on:'Tailscale 自动管理',nodivert:'仅生成规则，不启用',off:'关闭，自己维护'}))+
+   helper(s.FW4Managed?'当前由 WayGate 接管。子网 SNAT 须开启，有状态过滤须关闭。需要修改时请先恢复 Tailscale 管理。':'自动管理会立即启用规则。仅生成规则需要自己接入。关闭后必须自行维护转发和地址转换，可能导致断网。要让 WayGate 接管，请用节点管理中的单独按钮。')+
    pair(yesno('子网 SNAT','snat',t.snat),yesno('有状态过滤','stateful',t.stateful))+
    helper('子网 SNAT 让内网设备看到路由器地址，关闭后需保证回程可达。有状态过滤会拦截从内网主动发往组网设备的新连接。')+
    field('Peer Relay · UDP 端口','relay',t.RelayServerPort??'','留空关闭。需要控制端授权和可达的 UDP 端口，不自动开放公网。','type="number" min="0" max="65535"')+
@@ -220,6 +221,8 @@ async function nodeDialog(action){
   return dialog(id,'账号与连接','<div class="node-tools">'+actions.concat(['start','restart','stop']).map(a=>button('node:'+a,({login:'浏览器登录',reauth:'重新认证',logout:'注销账号',start:'启动服务',restart:'重启服务',stop:'停止服务'})[a])).join('')+'</div>'+helper('切换账号或控制服务器前请先注销。注销前请先撤销托管路由和 DNS 转发。'),'')
  }
  const op={
+ takeover:['交给 WayGate 管理','保留现有 LAN 放行范围，先加载 fw4 的 IPv4、IPv6 地址转换和来源校验，再关闭 Tailscale 自动写规则。仅适用于使用默认子网地址转换、未启用有状态过滤的单向模式。切换可能中断远程访问。'],
+ release:['恢复 Tailscale 管理','恢复 Tailscale 自动写规则，再移除 WayGate 接管文件。保留原有 LAN 防火墙区域。'],
  login:['浏览器登录','留空使用官方控制服务器。自建控制服务器需要 HTTPS。'],
  reauth:['重新认证','向当前控制服务器请求新的授权链接。'],
  logout:['注销节点','会断开管理连接，需要重新登录。'],

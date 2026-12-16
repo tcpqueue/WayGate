@@ -138,6 +138,9 @@ func client(s State, q ClientOptions, method string) (any, error) {
 		}
 		args := []string{"--hostname=" + q.Host, fmt.Sprintf("--accept-dns=%v", q.DNS), fmt.Sprintf("--accept-routes=%v", q.Accept)}
 		if method == "join" {
+			if s.Service.FW4Managed {
+				return nil, fmt.Errorf("请先恢复 Tailscale 自动管理")
+			}
 			if s.TS.Running || s.TS.IP != "" || s.TS.State == "Stopped" {
 				return nil, fmt.Errorf("已有节点身份，不能覆盖注册")
 			}

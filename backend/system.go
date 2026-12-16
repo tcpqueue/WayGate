@@ -355,7 +355,10 @@ func load() (State, Bundle, error) {
 		s.Block = "主路由表超过当前版本容量，暂停写入"
 	}
 	if s.Exists && s.Block == "" {
-		key, _ := run("uci", "get", "network.wgway.private_key")
+		key := saved.DormantKey
+		if key == "" {
+			key, _ = run("uci", "get", "network.wgway.private_key")
+		}
 		s.Public = pubkey(key)
 		if s.Public == "" {
 			s.Block = "WireGuard 密钥缺失"
@@ -377,6 +380,9 @@ func load() (State, Bundle, error) {
 	return s, b, nil
 }
 func preflight(s State, c Config) (Plan, error) {
+	if mesh(c) && s.Service.FW4Managed {
+		return Plan{}, fmt.Errorf("请先恢复 Tailscale 自动管理")
+	}
 	if mesh(c) && s.Service.AutoFirewall {
 		return Plan{}, fmt.Errorf("请先撤销通用防火墙规则，再启用双向组网")
 	}

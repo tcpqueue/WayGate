@@ -1,6 +1,6 @@
 ![WayGate · OpenWrt / LuCI](docs/images/waygate.svg)
 
-<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r3　·　Go + LuCI JavaScript</p>
+<p align="center"><strong>OpenWrt 旁路组网控制台</strong>　·　0.3.0-r4　·　Go + LuCI JavaScript</p>
 <p align="center">
   <a href="README.zh-CN.md">部署指南</a>　·　
   <a href="docs/BUILD.md">构建与复现</a>　·　

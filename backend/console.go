@@ -195,7 +195,23 @@ func console(s State, q ConsoleRequest) (any, error) {
 	}
 
 	var err error
+	if s.Service.FW4Managed {
+		switch q.Action {
+		case "firewall", "unfirewall", "login", "logout", "reauth", "daemon":
+			return nil, fmt.Errorf("请先恢复 Tailscale 自动管理")
+		case "policy":
+			if q.Filter != "off" || !q.SNAT || q.Stateful {
+				return nil, fmt.Errorf("请先恢复 Tailscale 自动管理再调整转发策略")
+			}
+		case "exit":
+			if q.Exit != "" {
+				return nil, fmt.Errorf("请先恢复自动管理再使用远端出口")
+			}
+		}
+	}
 	switch q.Action {
+	case "takeover", "release":
+		err = switchFW(s, q.Action == "takeover")
 	case "routes", "exit", "policy":
 		args, e := nodeChanges(s, q)
 		if e != nil {

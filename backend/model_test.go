@@ -111,8 +111,8 @@ func TestFirewall(t *testing.T) {
 		t.Fatal("private key handling")
 	}
 	c.Enabled = false
-	_, f = render(c, priv)
-	if f != "" || len(published(c)) > 0 {
+	n, f = render(c, priv)
+	if strings.Contains(n, "wgway") || strings.Contains(n, priv) || f != "" || len(published(c)) > 0 {
 		t.Fatal("disabled")
 	}
 }

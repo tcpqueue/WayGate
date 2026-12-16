@@ -15,6 +15,7 @@ const dhcpFile = "/etc/config/dhcp"
 const lowLine = "  procd_append_param env GOGC=10 # WayGate memory\n"
 
 type Service struct {
+	FW4Managed                                                bool
 	MTU                                                       int
 	Port                                                      int
 	Backend                                                   string
@@ -37,7 +38,7 @@ func serviceStatus() Service {
 	if match := mtuLine.FindSubmatch(get(initTS)); len(match) > 1 {
 		mtu, _ = strconv.Atoi(string(match[1]))
 	}
-	return Service{MTU: mtu, Port: port, Backend: getOpt("fw_mode", "nftables"), Boot: err == nil,
+	return Service{FW4Managed: fwActive(), MTU: mtu, Port: port, Backend: getOpt("fw_mode", "nftables"), Boot: err == nil,
 		Stdout: getOpt("log_stdout", "1") == "1", Stderr: getOpt("log_stderr", "1") == "1",
 		LowMemory:  strings.Contains(string(get(initTS)), lowLine),
 		ForwardDNS: getOpt("waygate_dns", "") != "", AutoFirewall: strings.Contains(string(get(fwfile)), "'wgtail_zone'")}

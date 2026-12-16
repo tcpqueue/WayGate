@@ -80,6 +80,9 @@ func execute() (any, error) {
 	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return nil, fmt.Errorf("正在执行其他操作，请稍后重试")
 	}
+	if len(os.Args) == 2 && os.Args[1] == "migrate-disabled" {
+		return migrateDisabled()
+	}
 	if len(os.Args) == 2 && os.Args[1] == "recover" {
 		return dispatch("recover", "")
 	}

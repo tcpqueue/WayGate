@@ -14,20 +14,20 @@ import (
 
 func render(c Config, key string) (string, string) {
 	var n, f strings.Builder
-	fmt.Fprintf(&n, "\nconfig interface 'wgway'\n option proto 'wireguard'\n option private_key '%s'\n option listen_port '%d'\n list addresses '%s'\n option mtu '%d'\n", key, c.Port, c.Address, c.MTU)
-	if !c.Enabled {
-		n.WriteString(" option disabled '1'\n")
-	}
-	if mesh(c) {
-		fmt.Fprintf(&n, "\nconfig route 'wayg_nodes'\n option interface 'loopback'\n option target '%s'\n option type 'unreachable'\n option metric '42760'\n", tailRange)
-	}
-	if mesh(c) && c.Summary {
-		fmt.Fprintf(&n, "\nconfig route 'wayg_summary'\n option interface 'loopback'\n option target '%s'\n option type 'unreachable'\n option metric '42760'\n", c.Pool)
-	}
-	for i, p := range c.Peers {
-		fmt.Fprintf(&n, "\nconfig wireguard_wgway 'wayg_p%d'\n option description '%s'\n option public_key '%s'\n option route_allowed_ips '1'\n list allowed_ips '%s/32'\n", i, p.Name, p.Key, p.IP)
-		for _, d := range p.subnets() {
-			fmt.Fprintf(&n, " list allowed_ips '%s'\n", d)
+	if c.Enabled {
+		fmt.Fprintf(&n, "\nconfig interface 'wgway'\n option proto 'wireguard'\n option private_key '%s'\n option listen_port '%d'\n list addresses '%s'\n option mtu '%d'\n", key, c.Port, c.Address, c.MTU)
+
+		if mesh(c) {
+			fmt.Fprintf(&n, "\nconfig route 'wayg_nodes'\n option interface 'loopback'\n option target '%s'\n option type 'unreachable'\n option metric '42760'\n", tailRange)
+		}
+		if mesh(c) && c.Summary {
+			fmt.Fprintf(&n, "\nconfig route 'wayg_summary'\n option interface 'loopback'\n option target '%s'\n option type 'unreachable'\n option metric '42760'\n", c.Pool)
+		}
+		for i, p := range c.Peers {
+			fmt.Fprintf(&n, "\nconfig wireguard_wgway 'wayg_p%d'\n option description '%s'\n option public_key '%s'\n option route_allowed_ips '1'\n list allowed_ips '%s/32'\n", i, p.Name, p.Key, p.IP)
+			for _, d := range p.subnets() {
+				fmt.Fprintf(&n, " list allowed_ips '%s'\n", d)
+			}
 		}
 	}
 	for i, r := range c.Static {
@@ -71,7 +71,14 @@ func stage(b Bundle, c Config) (Bundle, error) {
 	}
 	k := ""
 	if b.Data != nil {
-		k, e = run("uci", "-c", dir, "get", "network.wgway.private_key")
+		var saved Saved
+		if json.Unmarshal(b.Data, &saved) != nil {
+			return b, fmt.Errorf("托管记录无效")
+		}
+		k = saved.DormantKey
+		if k == "" {
+			k, e = run("uci", "-c", dir, "get", "network.wgway.private_key")
+		}
 		if e != nil || pubkey(k) == "" {
 			return b, fmt.Errorf("现有服务端密钥无效")
 		}
@@ -113,7 +120,7 @@ func stage(b Bundle, c Config) (Bundle, error) {
 		}
 	}
 	stamp, _, _, e := inventory(dir)
-	if e != nil || stamp == "" {
+	if e != nil || (stamp == "" && (c.Enabled || len(c.Static) > 0)) {
 		return b, fmt.Errorf("暂存区 UCI 校验失败")
 	}
 	if b.Net, e = os.ReadFile(dir + "/network"); e != nil {
@@ -131,7 +138,11 @@ func stage(b Bundle, c Config) (Bundle, error) {
 			orig = &Policy{b.TS.SNAT, b.TS.Stateful}
 		}
 	}
-	b.Data = encode(Saved{Config: c, Stamp: stamp, Original: orig})
+	next := Saved{Config: c, Stamp: stamp, Original: orig}
+	if !c.Enabled {
+		next.DormantKey = k
+	}
+	b.Data = encode(next)
 	return b, nil
 }
 func noDefault(routes []string) []string {
@@ -325,6 +336,9 @@ func apply(s State, b Bundle, c Config, p Plan) error {
 	return transact(b, after, changed, fmt.Sprintf("应用配置 · %d 个分支 · %d 条发布 · %d 条静态路由", len(c.Peers), len(published(c)), len(c.Static)))
 }
 func undo(s State, b Bundle) error {
+	if s.Service.FW4Managed {
+		return fmt.Errorf("请先恢复 Tailscale 自动管理再回滚")
+	}
 	var rec Record
 	if !s.Restore || json.Unmarshal(get(last), &rec) != nil || s.Revision != rec.After {
 		return fmt.Errorf("无可用快照或外部配置已变化")
@@ -341,4 +355,44 @@ func recoverPending() error {
 	}
 	logEvent("SSH 恢复中断的变更", true)
 	return os.Remove(pending)
+}
+
+// Offline cleanup for legacy disabled interfaces. Never reload netifd here.
+func migrateDisabled() (any, error) {
+	s, b, e := load()
+	if e != nil {
+		return nil, e
+	}
+	if s.Block != "" || !s.Exists || s.Config.Enabled || s.Running {
+		return nil, fmt.Errorf("不能迁移活动或冲突配置")
+	}
+	disabled, _ := run("uci", "get", "network.wgway.disabled")
+	if disabled != "1" {
+		return nil, fmt.Errorf("没有可迁移的停用接口")
+	}
+	after, e := stage(b, s.Config)
+	if e != nil {
+		return nil, e
+	}
+	edits := []edit{{store, b.Data, after.Data}, {netfile, b.Net, after.Net}}
+	if s.Restore {
+		raw := get(last)
+		var rec Record
+		if json.Unmarshal(raw, &rec) != nil || rec.After != s.Revision {
+			return nil, fmt.Errorf("回滚记录已变化")
+		}
+		rec.After = revision(after)
+		edits = append(edits, edit{last, raw, encode(rec)})
+	}
+	if e = busy(); e != nil {
+		return nil, e
+	}
+	e = commitEdits(edits, func() error {
+		updated, _, err := load()
+		if err != nil || updated.Block != "" || updated.Public != s.Public {
+			return fmt.Errorf("迁移校验失败")
+		}
+		return nil
+	}, func() error { return nil })
+	return "已移除停用接口，保留密钥和分支配置", e
 }

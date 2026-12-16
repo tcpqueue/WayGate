@@ -34,6 +34,24 @@ ow uci get dhcp.@dnsmasq[0].server | grep '/example.com/100.100.100.100'
 ok_console '{"action":"dns","dns":"off"}'
 test "$(ow uci get dhcp.@dnsmasq[0].server)" = '9.9.9.9'
 ok_console '{"action":"firewall"}'
+ow tailscale set --stateful-filtering=false --snat-subnet-routes=true
+# Failure before activation must leave Tailscale and the owned include untouched.
+echo 'invalid test rule' > "$r/etc/nftables.d/91-invalid-test.nft"
+call_console '{"action":"takeover"}'|jq -e '.error!=null'
+test ! -f "$r/etc/nftables.d/90-waygate-tailscale.nft"
+ow tailscale debug prefs | jq -e ".NetfilterMode==2"
+rm "$r/etc/nftables.d/91-invalid-test.nft"
+ok_console '{"action":"takeover"}'
+ow nft list chain inet fw4 waygate_ts_nat
+ow tailscale debug prefs | jq -e ".NetfilterMode==0"
+call_console '{"action":"unfirewall"}' | jq -e ".error!=null"
+ok_console '{"action":"release"}'
+ow tailscale debug prefs | jq -e ".NetfilterMode==2"
+ok_console '{"action":"takeover"}'
+finish_console(){
+ok_console '{"action":"release"}'
+ow tailscale debug prefs | jq -e ".NetfilterMode==2"
+test ! -f "$r/etc/nftables.d/90-waygate-tailscale.nft"
 ow fw4 check
 call_console '{"action":"firewall"}'|jq -e '.error!=null'
 ow uci set firewall.@defaults[0].synflood_protect=1
@@ -43,3 +61,4 @@ ow fw4 check
 ow ubus call waygate apply "$(payload any)" | jq -e '.error|contains("配置已更新")'
 ow ubus call waygate status > "$r/tmp/res"
 echo 'Console and managed branch coexistence verified'
+}

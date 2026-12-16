@@ -50,9 +50,10 @@ type Config struct {
 	Static   []Static `json:"static"`
 }
 type Saved struct {
-	Original *Policy
-	Config   Config
-	Stamp    string
+	DormantKey string `json:",omitempty"`
+	Original   *Policy
+	Config     Config
+	Stamp      string
 }
 type PeerRoute struct {
 	CIDR    string `json:"cidr"`
