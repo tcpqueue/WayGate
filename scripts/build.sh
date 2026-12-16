@@ -10,7 +10,7 @@ if [ ! -x .tools/sbin/apk.static ];then
 fi
 node scripts/web.mjs
 go test ./backend
-version=0.3.0-r6
+version=0.3.0-r7
 if [ ! -f .tools/key/waygate.pem ];then
  (umask 077;openssl ecparam -name prime256v1 -genkey -noout -out .tools/key/waygate.pem)
 fi

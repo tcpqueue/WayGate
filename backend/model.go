@@ -17,7 +17,7 @@ import (
 )
 
 type Peer struct {
-	Endpoint string   `json:"endpoint"`
+	Endpoint string   `json:"endpoint,omitempty"`
 	Name     string   `json:"name"`
 	IP       string   `json:"ip"`
 	CIDR     string   `json:"cidr"`
@@ -36,7 +36,7 @@ type Config struct {
 	Pool     string   `json:"pool"`
 	Summary  bool     `json:"summary"`
 	Mesh     bool     `json:"mesh"`
-	Direct   bool     `json:"direct"`
+	Direct   bool     `json:"direct,omitempty"`
 	LAN      string   `json:"lan"`
 	Remote   []string `json:"remote"`
 	Enabled  bool     `json:"enabled"`
@@ -229,7 +229,7 @@ func check(c Config, public string) error {
 		return nil
 	}
 	if c.Direct || (c.Enabled && !c.Mesh) {
-		return fmt.Errorf("仅支持中心转发，请重新确认组网设置并更新分支配置")
+		return fmt.Errorf("仅支持中心转发，请重新确认组网设置")
 	}
 	if c.Mesh && c.Enabled {
 		if e := validNet(c.LAN); e != nil {
@@ -443,6 +443,20 @@ func verifyRoutes(old, c Config, lines []string) error {
 	}
 	return nil
 }
+
+// A migration affects only peers carried over from a previous topology.
+func needsPeerMigration(old, next Config) bool {
+	if !old.Direct && !(old.Enabled && !old.Mesh) {
+		return false
+	}
+	for _, p := range old.Peers {
+		if slices.ContainsFunc(next.Peers, func(n Peer) bool { return p.Key == n.Key }) {
+			return true
+		}
+	}
+	return false
+}
+
 func plan(s State, c Config) (Plan, error) {
 	if c.Enabled && c.WAN != "closed" && !slices.Contains(s.Zones, c.Zone) {
 		return Plan{}, fmt.Errorf("找不到入口防火墙区域 %s", c.Zone)
@@ -505,14 +519,16 @@ func plan(s State, c Config) (Plan, error) {
 		} else {
 			p.Steps = append(p.Steps, "全局变更 · 关闭 Tailscale 子网 SNAT 和有状态过滤")
 		}
-		if s.Config.Direct || s.Config.Enabled && !s.Config.Mesh {
-			p.Steps = append(p.Steps, "旧模式迁移：应用后必须更新所有分支配置")
+		if needsPeerMigration(s.Config, c) {
+			p.Steps = append(p.Steps, "旧模式迁移，应用后请更新保留的旧分支配置")
 		}
 		p.Steps = append(p.Steps, "节点回程 "+tailRange+" · 阻断未命中 Tailscale 的目标，请核对上游运营商地址冲突")
 		if c.Summary {
 			p.Steps = append(p.Steps, "主路由汇总 "+c.Pool+" · 未分配目标返回不可达，避免回程环路")
 		}
-		p.Steps = append(p.Steps, "WireGuard 分支经中心转发，请更新各分支回程路由")
+		if len(c.Peers) > 0 {
+			p.Steps = append(p.Steps, "WireGuard 分支经中心转发，请核对各分支回程路由")
+		}
 		for _, r := range c.Remote {
 			p.Steps = append(p.Steps, "纳入已接收的 Tailscale 子网 "+r)
 		}

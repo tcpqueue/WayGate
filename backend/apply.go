@@ -395,24 +395,53 @@ func migrateDisabled() (any, error) {
 		return nil, e
 	}
 	edits := []edit{{store, b.Data, after.Data}, {netfile, b.Net, after.Net}}
+	return "已移除停用接口，保留密钥和分支配置", commitMigration(s, after, edits)
+}
+
+// CLI only. Preserve the network, private key, and rollback contents.
+func cleanupDirect() (any, error) {
+	s, b, err := load()
+	if err != nil {
+		return nil, err
+	}
+	if s.Block != "" || !s.Exists || len(s.Config.Peers) != 0 {
+		return nil, fmt.Errorf("只能在没有分支且托管配置正常时清理直连标记")
+	}
+	var record, config map[string]json.RawMessage
+	if json.Unmarshal(b.Data, &record) != nil || json.Unmarshal(record["Config"], &config) != nil || config == nil {
+		return nil, fmt.Errorf("无法读取组网配置")
+	}
+	if _, ok := config["direct"]; !ok {
+		return "没有旧直连标记", nil
+	}
+	delete(config, "direct")
+	record["Config"] = encode(config)
+	after := b
+	after.Data = encode(record)
+	return "已清理旧直连标记", commitMigration(s, after, []edit{{store, b.Data, after.Data}})
+}
+
+// Keep an existing rollback valid without reloading network or firewall services.
+func commitMigration(s State, after Bundle, edits []edit) error {
+	expected := revision(after)
 	if s.Restore {
 		raw := get(last)
-		var rec Record
-		if json.Unmarshal(raw, &rec) != nil || rec.After != s.Revision {
-			return nil, fmt.Errorf("回滚记录已变化")
+		var rec map[string]json.RawMessage
+		var rev string
+		if json.Unmarshal(raw, &rec) != nil || json.Unmarshal(rec["After"], &rev) != nil || rev != s.Revision {
+			return fmt.Errorf("回滚记录已变化")
 		}
-		rec.After = revision(after)
+		rec["After"] = encode(expected)
 		edits = append(edits, edit{last, raw, encode(rec)})
 	}
-	if e = busy(); e != nil {
-		return nil, e
+	if e := busy(); e != nil {
+		return e
 	}
-	e = commitEdits(edits, func() error {
+	return commitEdits(edits, func() error {
 		updated, _, err := load()
-		if err != nil || updated.Block != "" || updated.Public != s.Public {
+		if err != nil || updated.Block != "" || updated.Public != s.Public || updated.Revision != expected || updated.Restore != s.Restore {
 			return fmt.Errorf("迁移校验失败")
 		}
 		return nil
 	}, func() error { return nil })
-	return "已移除停用接口，保留密钥和分支配置", e
 }

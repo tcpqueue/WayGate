@@ -126,5 +126,30 @@ try{
  await checkTopology(1320)
   }
  }
+ for(const count of [0,1]){
+  await page.evaluate(async n=>{
+   const next=document.createElement('way-gate')
+   document.querySelector('way-gate').replaceWith(next)
+   const data=await demo()('status')
+   Object.assign(data.config,{enabled:false,mesh:true,direct:true,peers:data.config.peers.slice(0,n)})
+   window.preview=null
+   mount(next.attachShadow({mode:'open'}),async(method,req)=>{
+    if(method==='status')return structuredClone(data)
+    if(method==='plan'){window.preview=structuredClone(req.config);return {steps:[]}}
+    throw Error('unexpected method '+method)
+   },true)
+  },count)
+  await click('tab:4');await click('strategy')
+  assert.equal((await text('form')).includes('旧模式'),count===1)
+  await click('close');await click('tab:1');await click('server')
+  await page.locator('[name=enabled]').selectOption('true')
+  await submit();await click('check')
+  const preview=await page.evaluate(()=>window.preview)
+  assert.ok(preview.enabled&&preview.mesh)
+  assert.equal('direct' in preview,false)
+  assert.equal(preview.peers.length,count)
+  assert.ok(preview.peers.every(p=>!('endpoint' in p)))
+  await click('close')
+ }
  assert.deepEqual(errors,[]);console.log('UI checks passed: radial layout, pagination, 0-256 peers, subnet details and multi-LAN workflow')
 }finally{await browser.close()}

@@ -178,3 +178,47 @@ func TestBranchSubnets(t *testing.T) {
 		t.Fatal("allowed over-limit prefix count")
 	}
 }
+
+func TestLegacyPeerWarnings(t *testing.T) {
+	center := base(t)
+	empty := center
+	empty.Peers = []Peer{}
+	stale := empty
+	stale.Enabled = false
+	stale.Direct = true
+	direct := center
+	direct.Direct = true
+	oneWay := center
+	oneWay.Mesh = false
+	for _, tc := range []struct {
+		name      string
+		old, next Config
+		migrate   bool
+	}{
+		{"disabled empty direct", stale, empty, false},
+		{"first peer", stale, center, false},
+		{"last peer removed", direct, empty, false},
+		{"all peers replaced", direct, base(t), false},
+		{"direct peer retained", direct, center, true},
+		{"one way peer retained", oneWay, center, true},
+		{"already centered", center, center, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := State{Config: tc.old, Zones: []string{"lan"}, LAN: []string{center.LAN}, TS: Tail{Ready: true, Running: true, SNAT: true, IP: "100.64.0.1"}, Forward: true, Routes: []string{"192.168.1.0/24 dev br-lan"}}
+			p, err := plan(s, tc.next)
+			if err != nil {
+				t.Fatal(err)
+			}
+			steps := strings.Join(p.Steps, "\n")
+			if strings.Contains(steps, "旧模式迁移") != tc.migrate || strings.Contains(steps, "各分支回程路由") != (len(tc.next.Peers) > 0) {
+				t.Fatalf("unexpected branch instructions: %s", steps)
+			}
+			if strings.Contains(string(encode(Saved{Config: tc.next})), `"direct"`) {
+				t.Fatal("obsolete direct flag persisted")
+			}
+		})
+	}
+	if check(direct, "") == nil {
+		t.Fatal("explicit direct mode accepted")
+	}
+}

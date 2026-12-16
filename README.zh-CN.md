@@ -1,4 +1,4 @@
-# WayGate 0.3.0-r6　旁路组网控制台
+# WayGate 0.3.0-r7　旁路组网控制台
 
 **适用环境**　OpenWrt 25.12 系列、LuCI、APK、netifd、firewall4 和内核 TUN。兼容固件需要提供相同的接口和软件源。已在 25.12.6 x86_64 用户空间验证。iStoreOS、ARM 实机以及其他版本请先在备用设备做验收。
 
@@ -88,6 +88,7 @@ WayGate 接管 fw4 后，启用中心转发时保留组网 IPv4 源地址，其�
 - 支持使用 WayGate 标准自动防火墙区域、启用子网 SNAT、关闭有状态过滤、在启用中心转发前完成接管。可以发布本机出口，不能同时使用远端出口。不会额外开放公网 UDP 端口。
 - 成功加载和检查 fw4 后才关闭 Tailscale 自动规则。接管文件位于 /etc/nftables.d/90-waygate-tailscale.nft，处理来源校验及从 tailscale0 进入并转发到其他设备的 IPv4、IPv6 地址转换。控制端授权与现有 fw4 区域继续决定访问范围。切换后应从另一节点验证内网与出口。
 - 如需卸载或切换账号，请先停用 WireGuard，再到「Tailscale → 高级设置 → 恢复 Tailscale 管理」。日常启用中心转发无需恢复。
+- 没有 WireGuard 分支时，忽略旧的直连标记。添加首个分支无需迁移。下次保存会自动省略该标记。如需立即清理，可在零分支时以 root 运行 `/usr/libexec/rpcd/waygate cleanup-direct`，该操作保留回滚快照，不重载网络。若仍保留旧模式的分支，预览时会提醒更新这些分支的配置。
 - 停用 WireGuard 后保留分支配置与身份，移除托管接口和对端，保留独立静态路由。旧版停用占位可在下一次应用时清理，也可以在备份后用 root 运行 `/usr/libexec/rpcd/waygate migrate-disabled`。停用时私钥保存在仅 root 可读的 /etc/waygate/state.json 中。配置备份和恢复快照含敏感信息，请勿公开。
 
 ## LuCI 接口页的 Tailscale 状态

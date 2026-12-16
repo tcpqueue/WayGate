@@ -120,11 +120,13 @@ function device(i){
 }
 function strategy(){
  let lan=state.lan||[],a=state.ts.accepted||[]
+ const old=state.config
+ const migrate=(old.direct||old.enabled&&!old.mesh)&&old.peers.some(p=>cfg.peers.some(n=>n.key===p.key))
  let body='<div id="explain" class="guide"><strong>中心转发 · 两地内网互访</strong><div class="path"><span>'+I('server')+'分支 A</span>'+I('arrow-left-right')+'<span>'+I('router')+'中心路由</span>'+I('arrow-left-right')+'<span>'+I('server')+'分支 B</span></div>例如家里电脑和办公室 NAS 可以互访。分支主动连接中心，无需公网入口。中心需要可达的 UDP 端口，断线时分支间通信也会中断。</div>'+
- helper('旁路部署需在主路由配置回程路由，分支变更后要更新配置。'+(state.Service?.FW4Managed?'WayGate 继续管理 fw4。组网流量保留源地址，双栈出口继续转换地址。':'请确认中心 LAN 和子网发布授权。'),'warning')+
+ helper('旁路部署需在主路由配置回程路由。'+(cfg.peers.length?'分支变更后要更新配置。':'')+(state.Service?.FW4Managed?'WayGate 继续管理 fw4。组网流量保留源地址，双栈出口继续转换地址。':'请确认中心 LAN 和子网发布授权。'),'warning')+
  '<div class="row">'+select('中心 LAN','lan',cfg.lan,Object.fromEntries(lan.length?lan.map(v=>[v,v]):[['','未检测到 lan 地址']]))+field('分支地址池','pool',cfg.pool,'','required placeholder="10.60.0.0/16"')+'</div>'+select('主路由清单','summary',String(!!cfg.summary),{true:'汇总池内网段，阻断空闲目标',false:'逐条列出'})+
  (a.length?'<fieldset><legend>允许互通的远端 Tailscale 子网</legend>'+a.map(x=>'<label class="check"><input type="checkbox" name="route" value="'+esc(x)+'" '+((cfg.remote||[]).includes(x)?'checked':'')+'>'+mono(x)+'</label>').join('')+'</fieldset>':'')
- dialog('strategy','中心转发设置',(cfg.direct||!cfg.mesh?helper('当前使用旧模式，保存后将切换为中心转发，请更新所有分支配置。','warning'):'')+body)
+ dialog('strategy','中心转发设置',(migrate?helper('当前使用旧模式，切换到中心转发后请更新保留的旧分支配置。','warning'):'')+body)
 }
 function peerTable(full){
  let list=cfg.peers.map((b,i)=>[b,i]).filter(([b])=>[b.name,b.ip,...subnets(b)].join(' ').toLowerCase().includes(filter.toLowerCase()))
@@ -329,7 +331,7 @@ function server(){
  '<div class="row">'+field('隧道地址','address',c.address,'','required')+field('隧道 MTU','mtu',c.mtu,'','type="number" required min="1200" max="1420"')+'</div>'+
  field('公网 IP 或域名','endpoint',c.endpoint,'支持 IPv4、IPv6 和域名，不含端口。','placeholder="2001:db8::1 或 vpn.example.com"')+
  '<div class="row">'+select('入口区域','zone',zones[c.zone]?c.zone:(zones.lan?'lan':''),zones)+select('新增 UDP 放行规则','wan',c.wan,ingress)+'</div>'+
- helper('请选择接收 WireGuard 连接的网络区域。双口桥接旁路机通常由 LAN 收包。启用前请先在主路由设置分支和 Tailscale 网段的回程路由。'))
+ helper('请选择接收 WireGuard 连接的网络区域。双口桥接旁路机通常由 LAN 收包。启用前请先在主路由设置'+(c.peers.length?'分支和 ':'')+'Tailscale 网段的回程路由。'))
 }
 function suggestIP(){
  const [a,n]=cfg.address.split('/'),start=a.split('.').reduce((v,x)=>v*256+Number(x),0)
@@ -405,7 +407,8 @@ async function refresh(){
  const data=await api('status')
  if(!data||!data.config)throw Error('LuCI 返回了无效状态，请检查 rpcd 插件和权限。')
  if(dirty()&&state.revision!==data.revision)throw Error('外部配置已变化，请放弃草稿后刷新。')
- if(!data.config.enabled){data.config.mesh=true;data.config.direct=false;data.config.lan=data.config.lan||data.lan?.[0]||''}
+ if(!data.config.peers.length||!data.config.direct)delete data.config.direct
+ if(!data.config.enabled){data.config.mesh=true;data.config.lan=data.config.lan||data.lan?.[0]||''}
  if(!dirty()){data.config.remote=data.config.remote||[];cfg=copy(data.config)}
  state=data;seen=Date.now();message='';render()
 }
@@ -491,8 +494,9 @@ async function submit(f){
   if(file.length===1&&cfg.endpoint&&cfg.enabled)getFile(file[0])
   notify(id==='apply'?'变更已应用':'已恢复上一版');return
  }
- if(id==='strategy'){for(const p of cfg.peers)delete p.endpoint;cfg.mesh=true;cfg.direct=false;cfg.lan=d.lan;cfg.pool=d.pool;cfg.summary=d.summary==='true';cfg.remote=cfg.mesh?new FormData(f).getAll('route'):[]}
- if(id==='server')Object.assign(cfg,d,{zone:d.zone||cfg.zone,mesh:true,direct:false,lan:cfg.lan||state.lan?.[0]||'',enabled:d.enabled==='true',port:+d.port,mtu:+d.mtu})
+ if(id==='strategy'||id==='server'){for(const p of cfg.peers)delete p.endpoint;cfg.mesh=true;delete cfg.direct}
+ if(id==='strategy'){cfg.lan=d.lan;cfg.pool=d.pool;cfg.summary=d.summary==='true';cfg.remote=new FormData(f).getAll('route')}
+ if(id==='server')Object.assign(cfg,d,{zone:d.zone||cfg.zone,lan:cfg.lan||state.lan?.[0]||'',enabled:d.enabled==='true',port:+d.port,mtu:+d.mtu})
  if(id==='rotate')cfg.peers[i].key=generatePair()
  if(id==='peer'){
   const [cidr,...extra]=d.cidr.split(/[,，、\s]+/).filter(Boolean)
@@ -500,7 +504,7 @@ async function submit(f){
   cfg.peers[i==='new'?cfg.peers.length:i]={name:d.name,ip:d.ip,cidr,...(extra.length?{extra}:{}),key:d.key||generatePair(),publish:d.publish==='true'}
  }
  if(id==='route')cfg.static[i==='new'?cfg.static.length:i]=d
- if(id==='del')cfg.peers.splice(+i,1)
+ if(id==='del'){cfg.peers.splice(+i,1);if(!cfg.peers.length)delete cfg.direct}
  if(id==='delroute')cfg.static.splice(+i,1)
  try{validate()}catch(e){cfg=old;throw e}
  draft()

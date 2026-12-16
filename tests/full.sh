@@ -145,9 +145,31 @@ if [ "${4:-}" = console ];then
  rev=$(ow ubus call waygate status|jq -r '.data.revision')
 fi
 if [ "${4:-}" = console ];then
+ # Reproduce a saved legacy flag with no branches on the isolated OpenWrt router.
+ empty_request=$(payload ipv6 | jq -c '.payload|=(fromjson|.config.peers=[]|tojson)')
+ ow ubus call waygate apply "$empty_request" | jq -e '.data=="ok"'
+ statefile="$r/etc/waygate/state.json"
+ snapshot="$r/etc/waygate/last.json"
+ sha256sum "$r/etc/config/network" "$r/etc/config/firewall" >"$r/tmp/empty.hash"
+ for direct in true false; do
+  jq -c --argjson flag "$direct" '.Config.direct=$flag' "$statefile" >"$r/tmp/withflag"
+  cat "$r/tmp/withflag" >"$statefile"
+  rev=$(ow ubus call waygate status | jq -er '.data|select(.running and (.config|has("direct")|not))|.revision')
+  jq -c --arg rev "$rev" '.After=$rev' "$snapshot" >"$r/tmp/withrev"
+  cat "$r/tmp/withrev" >"$snapshot"
+  ow /usr/libexec/rpcd/waygate cleanup-direct | jq -e '.data=="已清理旧直连标记"'
+  jq -es '.[1]==(.[0]|del(.Config.direct))' "$r/tmp/withflag" "$statefile"
+  jq -es '(.[1]|del(.After))==(.[0]|del(.After))' "$r/tmp/withrev" "$snapshot"
+  ow /usr/libexec/rpcd/waygate cleanup-direct | jq -e '.data=="没有旧直连标记"'
+  ow ubus call waygate status | jq -e '.data|.restore and .running and .block==""'
+  sha256sum -c "$r/tmp/empty.hash"
+ done
+ rev=$(ow ubus call waygate status | jq -er '.data.revision')
+ echo 'Empty branch cleanup verified'
  off_request=$(payload ipv6|jq -c '.payload|= (fromjson|.config.enabled=false|.config.peers[0].publish=false|tojson)')
  ow ubus call waygate apply "$off_request"|tee "$r/tmp/disabled"|jq -e '.data=="ok"'
  ! ow uci -q get network.wgway
+ if ow /usr/libexec/rpcd/waygate cleanup-direct; then echo 'cleanup accepted existing branches'; exit 1; fi
  pub_before=$(ow ubus call waygate status|jq -er '.data.public|select(length>0)')
  rev=$(ow ubus call waygate status|jq -r '.data.revision')
 fi

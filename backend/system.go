@@ -329,6 +329,9 @@ func load() (State, Bundle, error) {
 		}
 		s.Exists = true
 		s.Config = saved.Config
+		if len(s.Config.Peers) == 0 {
+			s.Config.Direct = false
+		}
 		s.PinnedLAN = saved.PinnedLAN
 	}
 	s.ManagedRoutes = published(s.Config)
