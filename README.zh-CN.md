@@ -1,4 +1,4 @@
-# WayGate 0.3.0-r2　旁路组网控制台
+# WayGate 0.3.0-r3　旁路组网控制台
 
 **适用环境**　OpenWrt 25.12 系列、LuCI、APK、netifd、firewall4 和内核 TUN。兼容固件需要提供相同的接口和软件源。已在 25.12.6 x86_64 用户空间验证。iStoreOS、ARM 实机以及其他版本请先在备用设备做验收。
 

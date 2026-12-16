@@ -123,16 +123,22 @@ function device(i){
 }
 function strategy(){
  let lan=state.lan||[],a=state.ts.accepted||[]
- let body=select('连接模式','mode',cfg.mesh?(cfg.direct?'direct':'mesh'):'snat',{snat:'单向接入 · 默认 SNAT',mesh:'全网互通 · 中心转发',direct:'Full Mesh · 分支直连'})+
+ let body=select('连接模式','mode',cfg.mesh?(cfg.direct?'direct':'mesh'):'snat',{snat:'单向接入 · 默认 SNAT',mesh:'全网互通 · 中心转发',direct:'Full Mesh · 分支直连'})+'<div id="explain" aria-live="polite"></div>'+
  '<div class="row">'+select('中心 LAN','lan',cfg.lan,Object.fromEntries(lan.length?lan.map(v=>[v,v]):[['','未检测到 lan 地址']]))+field('分支地址池','pool',cfg.pool,'','required placeholder="10.60.0.0/16"')+'</div>'+select('主路由清单','summary',String(!!cfg.summary),{true:'汇总池内网段，阻断空闲目标',false:'逐条列出'})+
- (a.length?'<fieldset><legend>允许互通的远端 Tailscale 子网</legend>'+a.map(x=>'<label class="check"><input type="checkbox" name="route" value="'+esc(x)+'" '+((cfg.remote||[]).includes(x)?'checked':'')+'>'+mono(x)+'</label>').join('')+'</fieldset>':'')+
- '<div id="explain"></div>'
+ (a.length?'<fieldset><legend>允许互通的远端 Tailscale 子网</legend>'+a.map(x=>'<label class="check"><input type="checkbox" name="route" value="'+esc(x)+'" '+((cfg.remote||[]).includes(x)?'checked':'')+'>'+mono(x)+'</label>').join('')+'</fieldset>':'')
  dialog('strategy','组网策略',body)
  explain()
 }
 function explain(){
  const id=el('select[name=mode]').value
- el('#explain').innerHTML=id==='snat'?helper('Tailscale 单向访问分支，保留默认 SNAT。'):helper('关闭本机 Tailscale 子网 SNAT 与有状态过滤，影响全部发布路由。','warning')+helper(id==='direct'?'所有直连分支需填写可达端点，并更新对端配置。':'旁路部署请在主路由添加回程清单。')
+ const [title,nodes,detail]={
+  snat:['只想从外面访问家里的设备？选这个。',['手机','中心路由','家里 NAS'],'手机通过 Tailscale 访问已发布的分支内网，NAS 可以回复，但不能靠这条规则主动连接手机。NAS 看到的是中心的隧道地址。'],
+  mesh:['两地设备要互相访问，中心负责转发。',['分支 A','中心路由','分支 B'],'例如两家门店互传文件，数据都经过中心。分支不用彼此直连，但中心断线时两地也会断开。旁路部署还要在主路由添加回程路由。'],
+  direct:['两地经常传大文件，分支之间直接走。',['分支 A','分支 B'],'两个 WireGuard 分支直接通信，不占中心转发带宽。每个分支都要有可达的地址和端口，并更新配置。直连失败不会自动绕回中心。Tailscale 手机访问分支仍经过中心。']
+ }[id]
+ const flow=nodes.map((name,i)=>'<span>'+I(nodes.length===3&&i===1?'router':id==='snat'&&!i?'smartphone':'server')+name+'</span>').join(I(id==='snat'?'arrow-right':'arrow-left-right'))
+ el('#explain').innerHTML='<div class="guide"><strong>'+title+'</strong><div class="path">'+flow+'</div>'+detail+'</div>'+
+ (id==='snat'?'':helper('双向模式会关闭本机所有 Tailscale 发布子网的地址转换和有状态过滤。'+(state.Service?.AutoFirewall?'当前已启用自动防火墙，需先在 Tailscale 页撤销，再应用双向模式。':''),'warning'))
 }
 function peerTable(full){
  let list=cfg.peers.map((b,i)=>[b,i]).filter(([b])=>[b.name,b.ip,...subnets(b)].join(' ').toLowerCase().includes(filter.toLowerCase()))
@@ -164,7 +170,7 @@ function nodePanel(){
   ...(t.running?[item('routes','发布路由','route'),item('exit','出口节点','globe'),item('policy','访问与中继','shield-check'),item('dns','DNS 策略','network')]:[]),
   item('daemon','守护进程','settings-2'),item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check'),
   item('account','账号与连接','user'),item('logs','运行日志','file-text')]
- return panel('节点管理',info([['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+'<div class="node-tools">'+actions.join('')+'</div>')
+ return panel('节点管理',info([['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('tailscale0 由 Tailscale 自行管理，不单独创建 LuCI 逻辑接口。可在「网络 → 接口 → 设备」查看。'+(svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>')
 }
 function currentExit(){
  const t=state.ts
@@ -198,7 +204,9 @@ async function nodeDialog(action){
  if(action==='policy'){
   return dialog(id,'访问控制与对端中继',pair(yesno('Tailscale SSH','ssh',t.RunSSH),yesno('Web 客户端 · 5252','web',t.RunWebClient))+
    pair(yesno('阻止入站 · Shields Up','shields',t.ShieldsUp),select('Netfilter','filter',['off','nodivert','on'][t.NetfilterMode??2],{on:'自动管理',nodivert:'仅创建链',off:'关闭'}))+
+   helper('阻止入站会拒绝其他节点主动连接本机。Netfilter 建议选自动管理；仅创建链需要手动接入规则，关闭则由你维护规则。')+
    pair(yesno('子网 SNAT','snat',t.snat),yesno('有状态过滤','stateful',t.stateful))+
+   helper('子网 SNAT 让内网设备看到路由器地址，关闭后需保证回程可达。有状态过滤会拦截从内网主动发往组网设备的新连接。')+
    field('Peer Relay · UDP 端口','relay',t.RelayServerPort??'','留空关闭。需要控制端授权和可达的 UDP 端口，不自动开放公网。','type="number" min="0" max="65535"')+
    helper('SSH、Web 客户端会开放对应的 Tailnet 服务。托管子网时由组网策略控制 SNAT 和有状态过滤。','warning'),'应用访问设置')
  }
@@ -217,7 +225,7 @@ async function nodeDialog(action){
  logout:['注销节点','会断开管理连接，需要重新登录。'],
  start:['启动服务','启动本机 tailscaled。'],stop:['停止服务','会中断所有 Tailscale 连接。'],restart:['重启服务','连接将暂时断开。'],
  firewall:['自动配置防火墙','绑定 tailscale0，允许 Tailnet 访问路由器及 LAN，允许 LAN 访问 Tailnet。若存在 WAN 区域也允许向 WAN 转发。启用地址伪装和 MSS 修正。请先确认访问策略。'],
- unfirewall:['撤销自动防火墙','仅移除本插件创建的通用 Tailscale 区域和转发规则。']}[action]
+ unfirewall:['撤销自动防火墙','移除 WayGate 创建的 Tailscale 区域、地址伪装和转发规则。远程访问路由器或内网可能中断，请先确认可以从本地登录。不会注销账号。']}[action]
  if(op)return dialog(id,op[0],(action==='login'?field('控制服务器','server','','','type="url" placeholder="https://controlplane.tailscale.com"'):'')+helper(op[1],'warning'),'确认'+op[0])
 }
 async function submitNode(action,d){
@@ -248,7 +256,7 @@ function clientForm(join){
  if(!join)return dialog('settings','Tailscale 设置',controls+button('pause','暂停连接','pause'),'保存设置')
  const note=demo?helper('演示模式请勿填写真实密钥。','warning'):(location.protocol==='https:'?'':helper('当前通过 HTTP 访问 LuCI，密钥将明文传输。建议使用 HTTPS 或仅在可信内网操作。','warning'))
  dialog('join','注册到 Headscale',note+field('控制服务器','server','','','type="url" required placeholder="https://hs.example.com"')+field('预授权密钥','prekey','','','type="password" required minlength="16" maxlength="512" autocomplete="new-password"')+controls+
- '<div class="row">'+select('防火墙模式','firewall','on',{on:'Tailscale + fw4',off:'由 fw4 管理'})+select('开机启动','enable','true',{true:'启用',false:'不修改'})+'</div>','注册并连接')
+ '<div class="row">'+select('防火墙模式','firewall','on',{on:'自动管理（推荐）',off:'自行配置规则'})+select('开机启动','enable','true',{true:'启用',false:'不修改'})+'</div>'+helper('自动管理让 Tailscale 维护自己的规则。自行配置时需要手动处理转发和地址转换。两者都不会在注册时创建 LAN 放行规则。'),'注册并连接')
 }
 async function diagnosis(id,i){
  const n=devices()[i],ping=id==='ping',title=ping?'Ping · '+esc(n.name):'中继与网络检测'
@@ -275,7 +283,10 @@ function firewall(){
   if(p.length>1&&!cfg.direct)add('双向转发','已发布的分支','其他已发布分支')
  }else for(const b of prefixes(p)){add('子网转发','tailscale0 · 100.64.0.0/10',b.cidr);add('源地址转换','100.64.0.0/10','wgway · '+b.cidr,'MASQUERADE')}
  if(cfg.enabled)add('默认策略','wgate 区域发起','其他转发 / 本机输入','拒绝')
- return panel('公网接入',info([['入口区域',mono(cfg.zone)],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['端口',mono(cfg.port)],['隧道内协议','IPv4'],['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]]),button('server','编辑入口','settings-2'))+panel('托管规则 · '+(dirty()?'草稿':'已保存'),table(['用途','来源','目标','动作'],rules,'未启用服务端'),button('strategy','组网策略','settings-2'))
+ const auto=state.Service?.AutoFirewall
+ const guide=panel('谁可以访问谁？',helper(auto?'检测到 WayGate 自动防火墙区域。默认允许组网设备访问路由器本机，并允许组网设备与本地 LAN 双向转发。只有需要这种互访时才启用。':'未检测到 WayGate 自动防火墙区域。若只需访问路由器本机，无需为此开放整个 LAN。')+
+ helper('实际能否访问还取决于控制端权限、路由审批和设备防火墙。注册时的自动管理仅负责 Tailscale 自身规则。下方是 WireGuard 的入口和分支规则，不是整台设备的防火墙清单。'))
+ return guide+panel('WireGuard 公网接入',helper(on?'允许外部设备向指定 UDP 端口发起隧道握手，连接仍需匹配密钥。':'当前策略不新增公网入口。已有规则不受此选项影响。')+info([['入口区域',mono(cfg.zone)],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['端口',mono(cfg.port)],['隧道内协议','IPv4'],['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]]),button('server','编辑入口','settings-2'))+panel('WireGuard 分支规则 · '+(dirty()?'草稿':'已保存'),table(['用途','来源','目标','动作'],rules,'未启用服务端'),button('strategy','组网策略','settings-2'))
 }
 function bypass(){
  if(!cfg.mesh||!cfg.enabled)return ''

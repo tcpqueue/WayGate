@@ -69,11 +69,24 @@ try{
  await click('tab:3');assert.match(await text('pre'),/192.168.5/)
  await click('route:new');await fill('cidr','192.168.8.0/24');await fill('gateway','192.168.1.254');await submit()
  await click('discard');await click('tab:4');await shot('firewall')
+ assert.match(await text('article'),/谁可以访问谁/)
+ for(const width of [390,1366]){
+  await page.setViewportSize({width,height:900})
+  await click('strategy')
+  for(const [mode,label,count] of [['snat','NAS',3],['mesh','互传文件',3],['direct','不会自动绕回',2]]){
+   await page.selectOption('[name=mode]',mode)
+   assert.ok((await text('#explain')).includes(label))
+   assert.equal(await page.locator('.guide .path span').count(),count)
+   assert.ok(await page.locator('form .body').evaluate(e=>e.scrollWidth<=e.clientWidth))
+  }
+  await click('close')
+ }
  await click('tab:5');await click('restore');await submit()
  await click('tab:2')
  for(const width of [390,1366]){
   await page.setViewportSize({width,height:900})
   for(const id of ['routes','exit','policy','dns','daemon','account','logs','firewall']){
+   assert.ok(await page.locator('[data-do="node:'+id+'"] svg > *').count(),id)
    await click('node:'+id)
    assert.ok(await page.locator('form').isVisible())
    assert.equal(await page.evaluate(()=>document.body.scrollWidth),width)

@@ -179,3 +179,9 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#35506c;mi
 .body .node-tools{padding:0;border:0}
 .body textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;font:14px/1.7 monospace;border:1px solid var(--stroke);border-radius:8px;padding:10px;color:inherit;background:white;margin-top:7px}
 .body a{color:#235cc5;font-weight:600;overflow-wrap:anywhere}
+.guide{background:#f3f7ff;color:#36506e;border:1px solid #d6e3f7;border-radius:10px;padding:14px;line-height:1.65;font-size:13px}
+.guide strong{color:#163761;font-size:14px}
+.guide .path{display:flex;align-items:center;justify-content:space-evenly;gap:4px;color:#2459af;margin:14px 0}
+.guide .path span{display:grid;justify-items:center;gap:4px;font-weight:600;text-align:center}
+.guide .path>svg{flex:none}
+#explain .hint{margin-top:10px}
