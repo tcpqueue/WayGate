@@ -97,7 +97,7 @@ func nodeChanges(s State, q ConsoleRequest) ([]string, error) {
 		if q.Offer && q.Exit != "" {
 			return nil, fmt.Errorf("不能同时使用和提供出口")
 		}
-		if q.Offer && (!t.SNAT || mesh(s.Config) || !s.Forward) {
+		if q.Offer && (!t.SNAT || mesh(s.Config) && !s.Service.FW4Managed || !s.Forward) {
 			return nil, fmt.Errorf("提供出口需要 IPv4 转发和 SNAT，不能与双向组网并用")
 		}
 		if q.Exit != "" && !slices.ContainsFunc(t.Devices, func(d Device) bool { return d.ExitNodeOption && d.IP == q.Exit }) {

@@ -8,15 +8,12 @@ call_console(){
 ok_console(){ call_console "$1"|tee "$d/result"|jq -e '.data=="ok"' || { cat "$d/result";return 1; }; }
 ow ubus call waygate status |jq '.data.ts|{state,ready,NetfilterMode,IPs,Tailnet,Version,Suffix}'
 ok_console '{"action":"routes","routes":["192.168.1.0/24","fd99::/64"]}'
-ow tailscale debug prefs|jq -e '.AdvertiseRoutes|sort==["10.60.2.0/24","192.168.1.0/24","fd99::/64"]'
-call_console '{"action":"routes","routes":["10.60.2.0/25"]}'|jq -e '.error|contains("重叠")'
-call_console '{"action":"logout"}'|jq -e '.error|contains("撤销")'
-call_console '{"action":"stop"}'|jq -e '.error|contains("撤销")'
+ow tailscale debug prefs|jq -e '.AdvertiseRoutes|sort==["192.168.1.0/24","fd99::/64"]'
 ok_console '{"action":"routes","routes":["172.28.0.0/24"]}'
 ok_console '{"action":"exit","offer":true}'
 ow tailscale debug prefs|jq -e '.AdvertiseRoutes|index("0.0.0.0/0")!=null and index("::/0")!=null'
 ok_console '{"action":"exit","offer":false}'
-ow tailscale debug prefs|jq -e '.AdvertiseRoutes|sort==["10.60.2.0/24","172.28.0.0/24"]'
+ow tailscale debug prefs|jq -e '.AdvertiseRoutes|sort==["172.28.0.0/24"]'
 prefs=$(ow ubus call waygate status|jq -c '.data.ts|{action:"policy",snat,stateful,filter:["off","nodivert","on"][.NetfilterMode]}')
 ok_console "$(echo "$prefs"|jq -c '.+{relay:"40543",web:true}')"
 ow tailscale debug prefs|jq -e '.RunWebClient and .RelayServerPort==40543'
@@ -48,7 +45,15 @@ call_console '{"action":"unfirewall"}' | jq -e ".error!=null"
 ok_console '{"action":"release"}'
 ow tailscale debug prefs | jq -e ".NetfilterMode==2"
 ok_console '{"action":"takeover"}'
+ok_console '{"action":"routes","routes":["172.28.0.0/24","192.168.1.0/24"]}'
+ok_console '{"action":"exit","offer":true}'
 finish_console(){
+ ow tailscale debug prefs|jq -e '.NetfilterMode==0 and (.AdvertiseRoutes|index("0.0.0.0/0")!=null)'
+ ow nft list chain inet fw4 waygate_ts_nat |grep 'return'
+ disable=$(ow ubus call waygate status|jq -c '.data|{revision,config}|.config.enabled=false|{payload:tojson}')
+ ow ubus call waygate apply "$disable"|tee "$d/dis"|jq -e '.data=="ok"'
+ ow tailscale debug prefs|jq -e '.NetfilterMode==0 and (.AdvertiseRoutes|sort==["0.0.0.0/0","172.28.0.0/24","192.168.1.0/24","::/0"])'
+ test "$(ow uci get firewall.wgtail_zone.masq)" = 1
 ok_console '{"action":"release"}'
 ow tailscale debug prefs | jq -e ".NetfilterMode==2"
 test ! -f "$r/etc/nftables.d/90-waygate-tailscale.nft"

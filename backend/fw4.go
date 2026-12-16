@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"strings"
 )
@@ -29,7 +31,26 @@ chain waygate_ts_nat {
 }
 `
 
-func fwActive() bool { return string(get(fwInclude)) == fwRules }
+func hubZone() string { return strings.Replace(zoneBlock, "option masq '1'", "option masq '0'", 1) }
+func managedRules(c Config) string {
+	if !mesh(c) {
+		return fwRules
+	}
+	dst := published(c)
+	for _, r := range dst {
+		p, e := netip.ParsePrefix(r)
+		if e != nil || !p.Addr().Is4() || !private(p) {
+			return ""
+		}
+	}
+	return strings.Replace(fwRules, " iifname \"tailscale0\" oifname", " iifname \"tailscale0\" ip daddr { "+strings.Join(dst, ", ")+" } counter return\n iifname \"tailscale0\" oifname", 1)
+}
+func fwActive() bool {
+	var saved Saved
+	_ = json.Unmarshal(get(store), &saved)
+	rules := managedRules(saved.Config)
+	return rules != "" && string(get(fwInclude)) == rules
+}
 func setMode(m string) error {
 	if _, e := tsCommand(8, "", "set", "--netfilter-mode="+m); e != nil {
 		return e

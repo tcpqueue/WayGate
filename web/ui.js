@@ -44,7 +44,7 @@ const table=(headers,rows,empty='暂无记录')=>rows.length?'<div class="scroll
 const card=(k,v,sub,i,color)=>`<section class="panel metric"><div class="pic ${color}">${I(i,22)}</div><div><div class="key">${k}</div><strong>${v}</strong><div class="sub">${sub}</div></div></section>`
 const helper=(text,type='')=>'<div class="hint '+type+'">'+I('info',17)+'<div>'+text+'</div></div>'
 let tOffset=0
-const mode=()=>cfg.mesh?(cfg.direct?'Full Mesh · 分支直连':'全网互通 · 中心转发'):'单向接入 · SNAT'
+const mode=()=>'中心转发'
 const devices=()=>state.ts.devices||[]
 const osIcon=os=>({windows:'monitor',linux:'server',macOS:'laptop',macos:'laptop',iOS:'smartphone',ios:'smartphone',android:'smartphone'})[os]||'monitor'
 function tree(b,index,ts){
@@ -101,9 +101,6 @@ function topology(){
  const yBranch=i=>cy+(i-(right.length-1)/2)*112
  const line=(y,up)=>'<path class="wg-path'+(up?'':' off')+'" d="M657 232H749 C806 232 779 '+y+' 826 '+y+' H922"/>'
  const uplinks=right.length?right.map((b,i)=>line(yBranch(i),alive(b))).join(''):line(cy,false)
- const meshLines=right.map((b,i)=>pub(b)?yBranch(i):null).filter(y=>y!==null)
- const direct=cfg.mesh&&cfg.direct&&meshLines.length>1
- const meshLink=direct?'<path class="peer-path" d="M922 '+meshLines[0]+' V'+meshLines.at(-1)+'"/>':''
  const branches=right.map((b,i)=>'<div class="station east wg-station" style="'+at(922,yBranch(i))+'">'+card('peer:'+(offset+i),alive(b),'router',b.name,b.ip,'mint')+tree(b,offset+i,false)+'</div>').join('')
  const control=t.controller||''
  const name=!control?'控制平面':/^(?:[^.]+\.)*tailscale\.com$/i.test(control)?'Tailscale':'Headscale'
@@ -111,10 +108,10 @@ function topology(){
  const gateway='<div class="station gateway" style="'+at(cx+r,cy)+compact(0)+'"><small class="gateway-label">OpenWrt 旁路机</small>'+card('tab:1',t.running,'router',t.host||'OpenWrt',t.ip||'未连接','blue')+
   (cfg.mesh&&cfg.enabled&&cfg.lan?'<button class="local-net" data-do="tab:3" title="中心 LAN"><span class="local-label">LAN</span>'+mono(cfg.lan)+'</button>':'')+'</div>'
  const bar='<div class="graphbar'+(p.length>3?' paged':'')+'"><div class="cap"><i class="ts"></i>Tailscale 对端<em>'+t.total+'</em>'+pager(tOffset,all.length,5,'ts')+(all.length>5?small('locate','查找设备或子网','search'):'')+'</div><div class="cap flank"><i class="wg"></i>WireGuard 分支<em>'+p.length+'</em>'+pager(offset,p.length,3,'')+'</div><div class="cap lan-head">分支 LAN</div></div>'
- const svg='<svg class="diagram" viewBox="0 0 1200 464" aria-hidden="true">'+ring+uplinks+meshLink+'</svg>'
+ const svg='<svg class="diagram" viewBox="0 0 1200 464" aria-hidden="true">'+ring+uplinks+'</svg>'
  const mini='<svg class="mini-diagram" viewBox="0 0 100 100" aria-hidden="true"><circle class="orbit-ring" cx="50" cy="50" r="34"/>'+[0,...mAngles].map(a=>'<line class="spoke" x1="50" y1="50" x2="'+(50-34*Math.sin(a*Math.PI/180))+'" y2="'+(50+34*Math.cos(a*Math.PI/180))+'"/>').join('')+'</svg>'
  const graph='<div class="topo-bg">'+bar+'<div class="graphwrap"><div class="scene">'+svg+mini+center+peers+gateway+'<div class="wg-group">'+(branches||'<div class="station wg-station empty-wg" style="'+at(922,cy)+'">'+button('peer:new','添加分支','plus','outline')+'</div>')+'</div></div></div></div>'
- const strip='<div class="strip"><span><i class="control-key"></i>控制关系</span><span><i class="lan-key"></i>子网</span><span><i class="wg-key"></i>WireGuard</span>'+(direct?'<span><i class="mesh-key"></i>分支直连规划</span>':'')+'<span>'+I('move-horizontal',15)+'MTU '+mono((t.mtu||'—')+' / '+cfg.mtu)+'</span><span>分支池 '+mono(cfg.pool)+'</span></div>'
+ const strip='<div class="strip"><span><i class="control-key"></i>控制关系</span><span><i class="lan-key"></i>子网</span><span><i class="wg-key"></i>WireGuard</span>'+'<span>'+I('move-horizontal',15)+'MTU '+mono((t.mtu||'—')+' / '+cfg.mtu)+'</span><span>分支池 '+mono(cfg.pool)+'</span></div>'
  return panel('网络拓扑',graph+strip,button('strategy',esc(mode()),'settings-2','link'),'topology')
 }
 function device(i){
@@ -123,22 +120,11 @@ function device(i){
 }
 function strategy(){
  let lan=state.lan||[],a=state.ts.accepted||[]
- let body=select('连接模式','mode',cfg.mesh?(cfg.direct?'direct':'mesh'):'snat',{snat:'单向接入 · 默认 SNAT',mesh:'全网互通 · 中心转发',direct:'Full Mesh · 分支直连'})+'<div id="explain" aria-live="polite"></div>'+
+ let body='<div id="explain" class="guide"><strong>中心转发 · 两地内网互访</strong><div class="path"><span>'+I('server')+'分支 A</span>'+I('arrow-left-right')+'<span>'+I('router')+'中心路由</span>'+I('arrow-left-right')+'<span>'+I('server')+'分支 B</span></div>例如家里电脑和办公室 NAS 可以互访。分支主动连接中心，无需公网入口。中心需要可达的 UDP 端口，断线时分支间通信也会中断。</div>'+
+ helper('旁路部署需在主路由配置回程路由，分支变更后要更新配置。'+(state.Service?.FW4Managed?'WayGate 继续管理 fw4。组网流量保留源地址，双栈出口继续转换地址。':'请确认中心 LAN 和子网发布授权。'),'warning')+
  '<div class="row">'+select('中心 LAN','lan',cfg.lan,Object.fromEntries(lan.length?lan.map(v=>[v,v]):[['','未检测到 lan 地址']]))+field('分支地址池','pool',cfg.pool,'','required placeholder="10.60.0.0/16"')+'</div>'+select('主路由清单','summary',String(!!cfg.summary),{true:'汇总池内网段，阻断空闲目标',false:'逐条列出'})+
  (a.length?'<fieldset><legend>允许互通的远端 Tailscale 子网</legend>'+a.map(x=>'<label class="check"><input type="checkbox" name="route" value="'+esc(x)+'" '+((cfg.remote||[]).includes(x)?'checked':'')+'>'+mono(x)+'</label>').join('')+'</fieldset>':'')
- dialog('strategy','组网策略',body)
- explain()
-}
-function explain(){
- const id=el('select[name=mode]').value
- const [title,nodes,detail]={
-  snat:['只想从外面访问家里的设备？选这个。',['手机','中心路由','家里 NAS'],'手机通过 Tailscale 访问已发布的分支内网，NAS 可以回复，但不能靠这条规则主动连接手机。NAS 看到的是中心的隧道地址。'],
-  mesh:['两地设备要互相访问，中心负责转发。',['分支 A','中心路由','分支 B'],'例如两家门店互传文件，数据都经过中心。分支不用彼此直连，但中心断线时两地也会断开。旁路部署还要在主路由添加回程路由。'],
-  direct:['两地经常传大文件，分支之间直接走。',['分支 A','分支 B'],'两个 WireGuard 分支直接通信，不占中心转发带宽。每个分支都要有可达的地址和端口，并更新配置。直连失败不会自动绕回中心。Tailscale 手机访问分支仍经过中心。']
- }[id]
- const flow=nodes.map((name,i)=>'<span>'+I(nodes.length===3&&i===1?'router':id==='snat'&&!i?'smartphone':'server')+name+'</span>').join(I(id==='snat'?'arrow-right':'arrow-left-right'))
- el('#explain').innerHTML='<div class="guide"><strong>'+title+'</strong><div class="path">'+flow+'</div>'+detail+'</div>'+
- (id==='snat'?'':helper('双向模式会关闭本机所有 Tailscale 发布子网的地址转换和有状态过滤。'+(state.Service?.AutoFirewall?'如已由 WayGate 接管，请先恢复 Tailscale 管理。需在 Tailscale 页撤销自动防火墙，再应用双向模式。':''),'warning'))
+ dialog('strategy','中心转发设置',(cfg.direct||!cfg.mesh?helper('当前使用旧模式，保存后将切换为中心转发，请更新所有分支配置。','warning'):'')+body)
 }
 function peerTable(full){
  let list=cfg.peers.map((b,i)=>[b,i]).filter(([b])=>[b.name,b.ip,...subnets(b)].join(' ').toLowerCase().includes(filter.toLowerCase()))
@@ -154,7 +140,7 @@ function home(){
  return '<div class="metrics">'+
  card('Tailscale 设备',(t.online||0)+' <span>/ '+(t.total||0)+'</span>',t.running?'在线设备 / 可见对端':esc(t.state),'network','blue')+
  card('WireGuard 分支',count+' <span>/ '+peers.length+'</span>','近 3 分钟内握手','waypoints','mint')+
- card('本机发布子网',t.routes.filter(r=>!r.endsWith('/0')).length+' <span>条</span>',t.ready?(t.snat?'SNAT 已开启':'SNAT 已关闭'):'未读取客户端偏好','route','violet')+
+ card('本机发布子网',t.routes.filter(r=>!r.endsWith('/0')).length+' <span>条</span>',state.Service?.FW4Managed&&state.config.enabled?'中心转发 · 保留源地址':t.ready?(t.snat?'SNAT 已开启':'SNAT 已关闭'):'未读取客户端偏好','route','violet')+
  card('隧道总流量',fmt(stat).replace(' ',' <span>')+'</span>','累计接收与发送','arrow-left-right','sky')+'</div>'+
  topology()+peerTable(false)
 }
@@ -168,10 +154,10 @@ function nodePanel(){
  const item=(action,label,icon)=>button('node:'+action,label,icon)
  const actions=[
   ...(t.running?[item('routes','发布路由','route'),item('exit','出口节点','globe'),item('policy','访问与中继','shield-check'),item('dns','DNS 策略','network')]:[]),
-  item('daemon','守护进程','settings-2'),svc.FW4Managed?item('release','恢复 Tailscale 管理','shield-check'):item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check'),
+  item('daemon','守护进程','settings-2'),...(svc.FW4Managed?[]:[item(svc.AutoFirewall?'unfirewall':'firewall',svc.AutoFirewall?'撤销自动防火墙':'配置防火墙','shield-check')]),
   ...(svc.AutoFirewall&&!svc.FW4Managed&&t.running?[item('takeover','交给 WayGate 管理','shield-check')]:[]),
   item('account','账号与连接','user'),item('logs','运行日志','file-text')]
- return panel('节点管理',info([['防火墙管理',svc.FW4Managed?(t.NetfilterMode===0?'WayGate · fw4':'模式不一致，请恢复管理'):['手动维护','仅生成规则','Tailscale 自动'][t.NetfilterMode]||'未读取'],['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('tailscale0 由 Tailscale 自行管理，不单独创建 LuCI 逻辑接口。可在「网络 → 接口 → 设备」查看。'+(svc.FW4Managed?'当前由 fw4 负责双栈地址转换和来源校验。需切换组网策略或卸载时，请先恢复 Tailscale 管理。':svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>')
+ return panel('节点管理',info([['防火墙管理',svc.FW4Managed?(t.NetfilterMode===0?'WayGate · fw4':'模式不一致，请恢复管理'):['手动维护','仅生成规则','Tailscale 自动'][t.NetfilterMode]||'未读取'],['虚拟设备',t.mtu?mono('tailscale0 · MTU '+t.mtu):'未检测到 tailscale0'],['Tailnet',mono(t.Tailnet||'—')],['版本',mono(t.Version?.split('-')[0]||'—')],['本机地址',mono(t.IPs?.join(' · ')||t.ip||'—')],['密钥到期',esc(dateLabel(t.KeyExpiry))],['当前出口',mono(currentExit()||'未选择')],['开机启动',svc.Boot?'已启用':'未启用']])+helper('设备与地址由 tailscaled 维护，可在「网络 → 接口」查看只读卡片。'+(svc.FW4Managed?'WayGate 已接管防火墙，由 OpenWrt fw4 执行规则。启用中心转发无需切换。':svc.AutoFirewall?'已检测到自动防火墙区域。撤销会移除相关放行规则，可能中断远程访问。':''))+'<div class="node-tools">'+actions.join('')+'</div>'+(svc.FW4Managed?'<details style="margin-top:16px"><summary>高级设置 · 防火墙维护</summary>'+helper('日常组网无需切换。卸载或排障前如需交回管理，请先停用 WireGuard。')+item('release','恢复 Tailscale 管理','shield-check')+'</details>':''))
 }
 function currentExit(){
  const t=state.ts
@@ -205,7 +191,7 @@ async function nodeDialog(action){
  if(action==='policy'){
   return dialog(id,'访问控制与对端中继',pair(yesno('Tailscale SSH','ssh',t.RunSSH),yesno('Web 客户端 · 5252','web',t.RunWebClient))+
    pair(yesno('阻止入站 · Shields Up','shields',t.ShieldsUp),select('防火墙管理方式','filter',['off','nodivert','on'][t.NetfilterMode??2],s.FW4Managed?{off:'WayGate 接管（fw4）'}:{on:'Tailscale 自动管理',nodivert:'仅生成规则，不启用',off:'关闭，自己维护'}))+
-   helper(s.FW4Managed?'当前由 WayGate 接管。子网 SNAT 须开启，有状态过滤须关闭。需要修改时请先恢复 Tailscale 管理。':'自动管理会立即启用规则。仅生成规则需要自己接入。关闭后必须自行维护转发和地址转换，可能导致断网。要让 WayGate 接管，请用节点管理中的单独按钮。')+
+   helper(s.FW4Managed?'WayGate 接管期间请保持这两个偏好不变。中心转发保留组网源地址，出口流量继续做地址转换。':'自动管理会立即启用规则。仅生成规则需要自己接入。关闭后必须自行维护转发和地址转换，可能导致断网。要让 WayGate 接管，请用节点管理中的单独按钮。')+
    pair(yesno('子网 SNAT','snat',t.snat),yesno('有状态过滤','stateful',t.stateful))+
    helper('子网 SNAT 让内网设备看到路由器地址，关闭后需保证回程可达。有状态过滤会拦截从内网主动发往组网设备的新连接。')+
    field('Peer Relay · UDP 端口','relay',t.RelayServerPort??'','留空关闭。需要控制端授权和可达的 UDP 端口，不自动开放公网。','type="number" min="0" max="65535"')+
@@ -221,7 +207,7 @@ async function nodeDialog(action){
   return dialog(id,'账号与连接','<div class="node-tools">'+actions.concat(['start','restart','stop']).map(a=>button('node:'+a,({login:'浏览器登录',reauth:'重新认证',logout:'注销账号',start:'启动服务',restart:'重启服务',stop:'停止服务'})[a])).join('')+'</div>'+helper('切换账号或控制服务器前请先注销。注销前请先撤销托管路由和 DNS 转发。'),'')
  }
  const op={
- takeover:['交给 WayGate 管理','保留现有 LAN 放行范围，先加载 fw4 的 IPv4、IPv6 地址转换和来源校验，再关闭 Tailscale 自动写规则。仅适用于使用默认子网地址转换、未启用有状态过滤的单向模式。切换可能中断远程访问。'],
+ takeover:['交给 WayGate 管理','保留现有 LAN 放行范围，先加载 fw4 的 IPv4、IPv6 地址转换和来源校验，再关闭 Tailscale 自动写规则。请在启用 WireGuard 前完成接管。切换可能中断远程访问。'],
  release:['恢复 Tailscale 管理','恢复 Tailscale 自动写规则，再移除 WayGate 接管文件。保留原有 LAN 防火墙区域。'],
  login:['浏览器登录','留空使用官方控制服务器。自建控制服务器需要 HTTPS。'],
  reauth:['重新认证','向当前控制服务器请求新的授权链接。'],
@@ -247,7 +233,7 @@ function ts(){
  const t=state.ts
  const tools=t.running?button('settings','客户端设置','settings-2'):t.state==='Stopped'?button('resume','恢复连接','network','primary'):button('join','注册节点','plus','primary')
  const devicesTable=table(['设备','地址','代理子网','操作系统','状态','数据链路','诊断'],devices().map((n,i)=>'<tr><td>'+button('device:'+i,esc(n.name),osIcon(n.os),'link node')+'</td><td>'+mono(n.ip)+'</td><td>'+(n.subnets?.length?button('device:'+i,n.subnets.length+' 个','network','link'):'—')+'</td><td>'+esc(n.os)+'</td><td>'+(n.online?pill('在线'):pill('离线','gray'))+'</td><td>'+esc(n.path)+'</td><td>'+button('ping:'+i,'Ping','activity','link')+'</td></tr>'),'无可见对端')
- return panel('本机客户端',info([['连接状态',t.running?pill('已连接'):pill(esc(t.state),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['Tailscale IP',mono(t.ip||'—')],['子网 SNAT',!t.ready?'未知':t.snat?pill('已启用'):pill('已关闭','gray')],['IPv4 转发',state.forward?pill('已启用'):pill('未启用','amber')],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']]),tools)+nodePanel()+
+ return panel('本机客户端',info([['连接状态',t.running?pill('已连接'):pill(esc(t.state),'gray')],['设备名称',esc(t.host||'—')],['控制服务器',mono(t.controller||'—')],['Tailscale IP',mono(t.ip||'—')],['子网 SNAT',state.Service?.FW4Managed&&state.config.enabled?'组网保留源地址，出口转换':!t.ready?'未知':t.snat?pill('已启用'):pill('已关闭','gray')],['IPv4 转发',state.forward?pill('已启用'):pill('未启用','amber')],['接收路由',t.accept?'启用':'关闭'],['接收 DNS',t.dns?'启用':'关闭']]),tools)+nodePanel()+
  panel('对端设备 <em>'+(t.online||0)+' / '+(t.total||0)+'</em>',devicesTable+(t.total>devices().length?helper('仅列出前 256 台可见设备。'):''),button('netcheck','中继与网络检测','activity'))+
  panel('子网发布',table(['子网','来源','本机发布','参与组网'],cfg.peers.flatMap((b,i)=>subnets(b).map((d,j)=>'<tr><td>'+mono(d)+'</td><td>'+esc(b.name)+'</td><td>'+(publicRoute({cidr:d})?pill('已发布'):pill('未发布','gray'))+'</td>'+(j?'':'<td rowspan="'+subnets(b).length+'">'+toggle('toggle:'+i,b.publish,b.name)+'</td>')+'</tr>')).concat(t.routes.filter(s=>!cfg.peers.some(b=>subnets(b).includes(s))).map(s=>'<tr><td>'+mono(s)+'</td><td>'+(s===cfg.lan&&cfg.mesh?'中心 LAN':'其他')+'</td><td>'+pill('已发布')+'</td><td>—</td></tr>')),'暂未发布子网'),button('strategy','组网策略','settings-2'))+
  panel('本地邻居',table(['地址','接口','MAC','状态'],(state.neighbors||[]).map(l=>{let a=l.split(/\s+/);return '<tr><td>'+mono(a[0])+'</td><td>'+esc(a[a.indexOf('dev')+1])+'</td><td>'+mono(a.includes('lladdr')?a[a.indexOf('lladdr')+1]:'—')+'</td><td>'+esc(a.at(-1))+'</td></tr>'}),'邻居表为空'))
@@ -270,8 +256,17 @@ async function diagnosis(id,i){
  dialog('test',title,body,'')
 }
 function routes(){
+ const link=(path,label)=>demo?'':'<a target="_blank" rel="noopener" href="'+esc(L.url('admin/'+path))+'">'+esc(label)+' ↗</a>'
+ const runtime=link(state.routesJSON?'status/routesj':'status/routes','查看 LuCI 生效路由')
+ const dynamic=['4','6'].map(af=>{
+  const rows=state.table52?.[af]
+  return '<details><summary>IPv'+af+' · '+(rows?rows.length+' 条':'未读取')+'</summary><pre>'+esc(rows?rows.join('\n')||'暂无路由':'未读取到该路由表')+'</pre></details>'
+ }).join('')
+
  return panel('地址规划',info([['节点地址范围',mono('100.64.0.0/10')],['业务地址池',mono(cfg.pool)],['网关 LAN',mono(state.addresses?.[cfg.lan]||'—')],['已分配分支',cfg.peers.filter(p=>subnets(p).some(d=>inside(d,cfg.pool))).length+' 个']]),button('strategy','组网策略','settings-2'))+bypass()+panel('分支自动路由',table(['目标网络','出口','对应对端','运行状态'],prefixes(cfg.peers).map(b=>'<tr><td>'+mono(b.cidr)+'</td><td>'+mono('wgway')+'</td><td>'+esc(b.name)+' · '+mono(b.ip)+'</td><td>'+routeStatus(b.cidr)+'</td></tr>'),'配置分支后由 netifd 自动安装'))+
  panel('LAN 静态路由',table(['目的网段','下一跳','接口','操作'],cfg.static.map((r,i)=>'<tr><td>'+mono(r.cidr)+'</td><td>'+mono(r.gateway)+'</td><td>lan</td><td>'+small('route:'+i,'编辑','pencil')+small('delroute:'+i,'删除','trash-2')+'</td></tr>'),'暂无托管的 LAN 静态路由'),button('route:new','添加路由','plus'))+
+ panel('OpenWrt 路由管理',helper('手工静态路由写入 UCI，WireGuard 分支路由由 netifd 根据允许的网段安装。Tailscale 的动态路由在表 52 中，随节点变化更新。')+'<div class="node-tools">'+link('network/routes','配置静态路由')+runtime+'</div>')+
+ panel('Tailscale 动态路由 · 表 52',dynamic)+
  panel('IPv4 主路由表','<pre>'+esc(state.routes.join('\n')||'暂无路由')+'</pre>')+
  helper('分支网段通过 WireGuard 的 AllowedIPs 自动下发。LAN 静态路由只用于通过其他本地网关访问的私有网段，不会向 Tailscale 发布。')
 }
@@ -283,13 +278,13 @@ function firewall(){
  if(cfg.mesh&&cfg.enabled){
   add('双向转发','Tailscale',cfg.lan)
   for(const b of prefixes(p)){add('双向转发','Tailscale',b.cidr);add('双向转发',cfg.lan,b.cidr)}
-  if(p.length>1&&!cfg.direct)add('双向转发','已发布的分支','其他已发布分支')
- }else for(const b of prefixes(p)){add('子网转发','tailscale0 · 100.64.0.0/10',b.cidr);add('源地址转换','100.64.0.0/10','wgway · '+b.cidr,'MASQUERADE')}
+  if(p.length>1)add('双向转发','已发布的分支','其他已发布分支')
+ }
  if(cfg.enabled)add('默认策略','wgate 区域发起','其他转发 / 本机输入','拒绝')
  const auto=state.Service?.AutoFirewall
  const guide=panel('谁可以访问谁？',helper(auto?'检测到 WayGate 自动防火墙区域。默认允许组网设备访问路由器本机，并允许组网设备与本地 LAN 双向转发。只有需要这种互访时才启用。':'未检测到 WayGate 自动防火墙区域。若只需访问路由器本机，无需为此开放整个 LAN。')+
  helper('实际能否访问还取决于控制端权限、路由审批和设备防火墙。注册时的自动管理仅负责 Tailscale 自身规则。下方是 WireGuard 的入口和分支规则，不是整台设备的防火墙清单。'))
- return guide+panel('WireGuard 公网接入',helper(on?'允许外部设备向指定 UDP 端口发起隧道握手，连接仍需匹配密钥。':'当前策略不新增公网入口。已有规则不受此选项影响。')+info([['入口区域',mono(cfg.zone)],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['端口',mono(cfg.port)],['隧道内协议','IPv4'],['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]]),button('server','编辑入口','settings-2'))+panel('WireGuard 分支规则 · '+(dirty()?'草稿':'已保存'),table(['用途','来源','目标','动作'],rules,'未启用服务端'),button('strategy','组网策略','settings-2'))
+ return guide+panel('WireGuard 公网接入',helper(on?'允许外部设备向指定 UDP 端口发起隧道握手，连接仍需匹配密钥。':'当前策略不新增公网入口。已有规则不受此选项影响。')+info([['入口区域',on?mono(cfg.zone):'未新增放行'],['UDP 放行',on?ingress[cfg.wan]:'不新增规则'],['端口',mono(cfg.port)],['隧道内协议','IPv4'],['WireGuard MTU',mono(cfg.mtu)],['IPv4 TCP MSS 参考值',mono(Math.min(state.ts.mtu||1280,cfg.mtu)-40)]]),button('server','编辑入口','settings-2'))+panel('WireGuard 分支规则 · '+(dirty()?'草稿':'已保存'),table(['用途','来源','目标','动作'],rules,'未启用服务端'),button('strategy','组网策略','settings-2'))
 }
 function bypass(){
  if(!cfg.mesh||!cfg.enabled)return ''
@@ -327,13 +322,14 @@ function dialog(id,title,body,ok='保存到草稿',kind='primary'){
 }
 function server(){
  let c=cfg,zones=Object.fromEntries((state.zones||[]).map(z=>[z,z]))
- if(!zones[c.zone])zones[c.zone]=c.zone
+ if(!zones[c.zone]&&c.wan!=='closed')zones[c.zone]=c.zone+'（已不存在，请重选）'
+ if(!Object.keys(zones).length)zones['']='未检测到区域'
  dialog('server','WireGuard 服务端',
  '<div class="row">'+select('服务状态','enabled',String(c.enabled),{true:'启用',false:'停用'})+field('UDP 监听端口','port',c.port,'','type="number" min="1" max="65535" required')+'</div>'+
  '<div class="row">'+field('隧道地址','address',c.address,'','required')+field('隧道 MTU','mtu',c.mtu,'','type="number" required min="1200" max="1420"')+'</div>'+
  field('公网 IP 或域名','endpoint',c.endpoint,'支持 IPv4、IPv6 和域名，不含端口。','placeholder="2001:db8::1 或 vpn.example.com"')+
- '<div class="row">'+select('入口区域','zone',c.zone,zones)+select('新增 UDP 放行规则','wan',c.wan,ingress)+'</div>'+
- helper('请选择实际入站接口所属区域。隧道两端 MTU 建议保持一致。'))
+ '<div class="row">'+select('入口区域','zone',zones[c.zone]?c.zone:(zones.lan?'lan':''),zones)+select('新增 UDP 放行规则','wan',c.wan,ingress)+'</div>'+
+ helper('请选择接收 WireGuard 连接的网络区域。双口桥接旁路机通常由 LAN 收包。启用前请先在主路由设置分支和 Tailscale 网段的回程路由。'))
 }
 function suggestIP(){
  const [a,n]=cfg.address.split('/'),start=a.split('.').reduce((v,x)=>v*256+Number(x),0)
@@ -370,7 +366,6 @@ function peer(i){
  field('隧道 IPv4','ip',b.ip,'','required placeholder="10.10.10.2"')+
  field('远端 LAN','cidr',subnets(b).join(', '),'多个网段用逗号分隔，共用本分支的发布设置。','required placeholder="10.60.2.0/24, 10.60.22.0/24"')+
  '<div class="keyfield">'+field('分支公钥','key',b.key,'','minlength="44" maxlength="44" placeholder="留空自动生成密钥对"')+button('keygen',i==='new'?'生成密钥':'更换密钥','key-round')+'</div>'+
- field('分支公网端点','peerhost',b.endpoint,'仅分支直连时必填。','placeholder="[2001:db8::2]:51820"')+
  select('子网发布','publish',String(b.publish),{true:'参与组网',false:'仅 WireGuard 路由'})+
  (i==='new'?'':helper('更换公钥后原配置将失效。','warning')))
 }
@@ -379,12 +374,10 @@ function configText(b,withKey){
  const others=cfg.peers.filter(n=>n.key!==b.key&&n.publish)
  const dest=[cfg.address.split('/')[0]+'/32']
  const isMesh=cfg.mesh&&b.publish
- if(isMesh)dest.push(cfg.lan,'100.64.0.0/10',...(cfg.remote||[]),...(cfg.direct?[]:others.flatMap(subnets)))
+ if(isMesh)dest.push(cfg.lan,'100.64.0.0/10',...(cfg.remote||[]),...others.flatMap(subnets))
  const priv=withKey?btoa(String.fromCharCode(...keys.get(b.key))):'<分支私钥>'
  const lines=['[Interface]','PrivateKey = '+priv,'Address = '+b.ip+'/32','MTU = '+cfg.mtu]
- if(isMesh&&cfg.direct)lines.push('ListenPort = '+b.endpoint.split(':').pop())
  lines.push('','[Peer]','PublicKey = '+state.public,'Endpoint = '+addr+':'+cfg.port,'AllowedIPs = '+dest.join(', '),'PersistentKeepalive = 25','')
- if(isMesh&&cfg.direct)for(let n of others)lines.push('[Peer]','PublicKey = '+n.key,'Endpoint = '+n.endpoint,'AllowedIPs = '+n.ip+'/32, '+subnets(n).join(', '),'PersistentKeepalive = 25','')
  return lines.join('\n')
 }
 function download(text,name){
@@ -412,6 +405,7 @@ async function refresh(){
  const data=await api('status')
  if(!data||!data.config)throw Error('LuCI 返回了无效状态，请检查 rpcd 插件和权限。')
  if(dirty()&&state.revision!==data.revision)throw Error('外部配置已变化，请放弃草稿后刷新。')
+ if(!data.config.enabled){data.config.mesh=true;data.config.direct=false;data.config.lan=data.config.lan||data.lan?.[0]||''}
  if(!dirty()){data.config.remote=data.config.remote||[];cfg=copy(data.config)}
  state=data;seen=Date.now();message='';render()
 }
@@ -429,7 +423,7 @@ function validate(){
  const [l,r,a]=range(cfg.address,true),ids=new Set([a,state.public])
  if(cfg.endpoint.includes('[')||cfg.endpoint.includes(']')||cfg.endpoint.includes('/'))throw Error('入口请填写域名、IPv4 或不带方括号的 IPv6 地址')
  if(cfg.wan==='ipv4'&&cfg.endpoint.includes(':')||cfg.wan==='ipv6'&&/^[\d.]+$/.test(cfg.endpoint))throw Error('入口地址与放行协议族不匹配')
- if(cfg.mesh){range(cfg.lan);for(const x of cfg.remote||[])range(x)}
+ if(cfg.mesh&&cfg.enabled){range(cfg.lan);for(const x of cfg.remote||[])range(x)}
  for(let b of cfg.peers){
   const n=ip(b.ip);if(n<=l||n>=r)throw Error(b.name+' 的隧道 IP 超出服务端范围')
   if(!/^[A-Za-z0-9+/]{43}=$/.test(b.key)||!b.name)throw Error('请检查分支名称和公钥')
@@ -474,7 +468,7 @@ async function click(id,i){
  if(id==='copykey'){if(!navigator.clipboard)throw Error('请在 HTTPS 下使用复制功能，或手动选中公钥复制');await navigator.clipboard.writeText(state.public);return notify('已复制服务端公钥')}
  if(id==='download')return getFile(i)
  if(id==='keygen'){prune();el('input[name=key]').value=generatePair();return}
- if(id==='rotate')return dialog('rotate:'+i,'重新签发 '+esc(cfg.peers[i].name),helper('将生成新密钥，应用后旧配置失效。分支直连时还需更新其他分支。','warning'),'生成新密钥','danger')
+ if(id==='rotate')return dialog('rotate:'+i,'重新签发 '+esc(cfg.peers[i].name),helper('将生成新密钥，应用后旧配置失效。','warning'),'生成新密钥','danger')
  if(id==='discard'){cfg=copy(state.config);prune();draft();return refresh()}
  if(id==='check')return check()
  if(id==='restore')return dialog('rollback','恢复上一版',helper('将恢复快照中的网络、防火墙和托管发布路由，连接可能短暂中断。','warning'),'确认恢复','danger')
@@ -497,13 +491,13 @@ async function submit(f){
   if(file.length===1&&cfg.endpoint&&cfg.enabled)getFile(file[0])
   notify(id==='apply'?'变更已应用':'已恢复上一版');return
  }
- if(id==='strategy'){cfg.mesh=d.mode!=='snat';cfg.direct=d.mode==='direct';cfg.lan=d.lan;cfg.pool=d.pool;cfg.summary=d.summary==='true';cfg.remote=cfg.mesh?new FormData(f).getAll('route'):[]}
- if(id==='server')Object.assign(cfg,d,{enabled:d.enabled==='true',port:+d.port,mtu:+d.mtu})
+ if(id==='strategy'){for(const p of cfg.peers)delete p.endpoint;cfg.mesh=true;cfg.direct=false;cfg.lan=d.lan;cfg.pool=d.pool;cfg.summary=d.summary==='true';cfg.remote=cfg.mesh?new FormData(f).getAll('route'):[]}
+ if(id==='server')Object.assign(cfg,d,{zone:d.zone||cfg.zone,mesh:true,direct:false,lan:cfg.lan||state.lan?.[0]||'',enabled:d.enabled==='true',port:+d.port,mtu:+d.mtu})
  if(id==='rotate')cfg.peers[i].key=generatePair()
  if(id==='peer'){
   const [cidr,...extra]=d.cidr.split(/[,，、\s]+/).filter(Boolean)
   if(!cidr)throw Error('请填写远端 LAN')
-  cfg.peers[i==='new'?cfg.peers.length:i]={endpoint:d.peerhost,name:d.name,ip:d.ip,cidr,...(extra.length?{extra}:{}),key:d.key||generatePair(),publish:d.publish==='true'}
+  cfg.peers[i==='new'?cfg.peers.length:i]={name:d.name,ip:d.ip,cidr,...(extra.length?{extra}:{}),key:d.key||generatePair(),publish:d.publish==='true'}
  }
  if(id==='route')cfg.static[i==='new'?cfg.static.length:i]=d
  if(id==='del')cfg.peers.splice(+i,1)
@@ -517,7 +511,7 @@ async function act(fn){
  try{await fn()}catch(e){let err=el('#error');if(err)err.textContent=e.message;else{message=e.message||String(e);render();notify(message)}}
  finally{busy=false;root.host.removeAttribute('aria-busy')}
 }
-root.addEventListener('change',e=>{if(e.target.name==='mode')explain()})
+
 root.addEventListener('click',e=>{let b=e.target.closest('[data-do]');if(!b)return;e.preventDefault();act(()=>click(...b.dataset.do.split(':')))})
 root.addEventListener('submit',e=>{e.preventDefault();act(()=>submit(e.target))})
 root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy){if(modal)close();else if(expanded){expanded=false;render()}}})

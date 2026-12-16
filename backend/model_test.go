@@ -14,7 +14,7 @@ func base(t *testing.T) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Config{Address: "10.60.1.1/24", Port: 51820, MTU: 1280, Enabled: true, Zone: "lan", Pool: "10.60.0.0/16", WAN: "ipv6", Endpoint: "2001:db8::1", LAN: "192.168.1.0/24", Peers: []Peer{{Name: "B", IP: "10.60.1.2", Key: pubkey(key), CIDR: "10.60.2.0/24", Publish: true, Endpoint: "[2001:db8::2]:51820"}}}
+	return Config{Mesh: true, Address: "10.60.1.1/24", Port: 51820, MTU: 1280, Enabled: true, Zone: "lan", Pool: "10.60.0.0/16", WAN: "ipv6", Endpoint: "2001:db8::1", LAN: "192.168.1.0/24", Peers: []Peer{{Name: "B", IP: "10.60.1.2", Key: pubkey(key), CIDR: "10.60.2.0/24", Publish: true, Endpoint: "[2001:db8::2]:51820"}}}
 }
 func TestValidation(t *testing.T) {
 	c := base(t)
@@ -51,7 +51,7 @@ func TestPreserveExternal(t *testing.T) {
 	curr := base(t)
 	curr.Peers[0].CIDR = "10.60.3.0/24"
 	got, e := mergeRoutes(old, curr, Tail{Routes: []string{"::/0", "0.0.0.0/0", "fd00::/48", "10.60.2.0/24", "192.168.7.0/24"}})
-	if e != nil || !slices.Equal(got, []string{"10.60.3.0/24", "192.168.7.0/24", "fd00::/48"}) {
+	if e != nil || !slices.Equal(got, []string{"10.60.3.0/24", "192.168.1.0/24", "192.168.7.0/24", "fd00::/48"}) {
 		t.Fatalf("lost routes %v %v", got, e)
 	}
 	if _, e = mergeRoutes(old, curr, Tail{Routes: []string{"10.60.0.0/16"}}); e == nil {
@@ -98,11 +98,10 @@ func TestFirewall(t *testing.T) {
 	c := base(t)
 	priv, _ := generate()
 	n, f := render(c, priv)
-	if !strings.Contains(n, "route_allowed_ips '1'") || !strings.Contains(f, "masq_dest '10.60.2.0/24'") || strings.Contains(f, "config forwarding") {
+	if !strings.Contains(n, "route_allowed_ips '1'") || strings.Contains(f, "masq") {
 		t.Fatal("invalid firewall policy")
 	}
 	c.Mesh = true
-	c.Direct = true
 	n, f = render(c, priv)
 	if strings.Contains(f, "masq") || strings.Contains(f, "WayGate-wg_wg") || !strings.Contains(f, "WayGate-wg_ts") {
 		t.Fatal("mesh firewall")
@@ -164,7 +163,7 @@ func TestBranchSubnets(t *testing.T) {
 		t.Fatal(e)
 	}
 	n, f := render(c, "fixture")
-	if !slices.Equal(published(c), []string{"10.60.2.0/24", "10.60.6.0/24", "10.60.8.0/24"}) || !strings.Contains(n, "list allowed_ips '10.60.8.0/24'") || !strings.Contains(f, "list masq_dest '10.60.6.0/24'") {
+	if !slices.Equal(published(c), []string{"10.60.2.0/24", "10.60.6.0/24", "10.60.8.0/24", "192.168.1.0/24"}) || !strings.Contains(n, "list allowed_ips '10.60.8.0/24'") || !strings.Contains(f, "list dest_ip '10.60.6.0/24'") {
 		t.Fatal("missing subnet")
 	}
 	if verifyAccepted(c, []string{"10.60.8.0/24"}) == nil || verifyRoutes(Config{}, c, []string{"10.60.6.0/24 dev other"}) == nil {

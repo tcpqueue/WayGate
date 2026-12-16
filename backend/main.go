@@ -23,6 +23,17 @@ func dispatch(method, payload string) (any, error) {
 		return nil, e
 	}
 	if method == "status" {
+		s.Table52 = map[string][]string{}
+		for _, af := range []string{"4", "6"} {
+			if rows, err := run("ip", "-"+af, "route", "show", "table", "52"); err == nil {
+				s.Table52[af] = splitRoutes(rows)
+			}
+		}
+		for _, bin := range []string{"/usr/libexec/ip-full", "/usr/libexec/ip-tiny"} {
+			if _, err := os.Stat(bin); err == nil {
+				s.RoutesJSON = true
+			}
+		}
 		return s, nil
 	}
 	switch method {

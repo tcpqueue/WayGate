@@ -138,7 +138,12 @@ ow ubus call waygate status > "$r/tmp/res"
 rev=$(ow jsonfilter -i /tmp/res -e '@.data.revision')
 wg genkey > "$r/tmp/k"
 pk=$(wg pubkey < "$r/tmp/k")
-payload(){ echo "{\"payload\":\"{\\\"revision\\\":\\\"$rev\\\",\\\"config\\\":{\\\"enabled\\\":true,\\\"pool\\\":\\\"10.60.0.0/16\\\",\\\"endpoint\\\":\\\"2001:db8:1::1\\\",\\\"mtu\\\":1280,\\\"port\\\":51820,\\\"zone\\\":\\\"wan\\\",\\\"wan\\\":\\\"$1\\\",\\\"address\\\":\\\"10.10.10.1/24\\\",\\\"peers\\\":[{\\\"name\\\":\\\"Branch-B\\\",\\\"key\\\":\\\"$pk\\\",\\\"ip\\\":\\\"10.10.10.2\\\",\\\"cidr\\\":\\\"10.60.2.0/24\\\",\\\"publish\\\":true}],\\\"static\\\":[]}}\"}"; }
+raw_payload(){ echo "{\"payload\":\"{\\\"revision\\\":\\\"$rev\\\",\\\"config\\\":{\\\"enabled\\\":true,\\\"pool\\\":\\\"10.60.0.0/16\\\",\\\"endpoint\\\":\\\"2001:db8:1::1\\\",\\\"mtu\\\":1280,\\\"port\\\":51820,\\\"zone\\\":\\\"wan\\\",\\\"wan\\\":\\\"$1\\\",\\\"address\\\":\\\"10.10.10.1/24\\\",\\\"peers\\\":[{\\\"name\\\":\\\"Branch-B\\\",\\\"key\\\":\\\"$pk\\\",\\\"ip\\\":\\\"10.10.10.2\\\",\\\"cidr\\\":\\\"10.60.2.0/24\\\",\\\"publish\\\":true}],\\\"static\\\":[]}}\"}"; }
+payload(){ raw_payload "$1"|jq -c '.payload|=(fromjson|.config.mesh=true|.config.lan="192.168.1.0/24"|tojson)'; }
+if [ "${4:-}" = console ];then
+ source tests/console.sh
+ rev=$(ow ubus call waygate status|jq -r '.data.revision')
+fi
 if [ "${4:-}" = console ];then
  off_request=$(payload ipv6|jq -c '.payload|= (fromjson|.config.enabled=false|.config.peers[0].publish=false|tojson)')
  ow ubus call waygate apply "$off_request"|tee "$r/tmp/disabled"|jq -e '.data=="ok"'
@@ -154,15 +159,15 @@ ow fw4 print | grep -E 'WayGate|ip daddr .*masquerade' || true
 
 grep -q '"ok"' "$r/tmp/apply"
 if [ "${4:-}" = console ];then test "$(wg show wgway public-key)" = "$pub_before";echo "Disabled key preserved";fi
-if [ "${4:-}" = "console" ];then source tests/console.sh;fi
 if [ "${4:-}" = "scale" ];then source tests/scale.sh;exit 0;fi
 if [ "${4:-}" = "checks" ];then source tests/changes.sh;exit 0;fi
 
 br ip link add wg0 type wireguard
-br wg set wg0 listen-port 51820 private-key "$r/tmp/k" peer "$(wg show wgway public-key)" endpoint '[2001:db8:1::1]:51820' allowed-ips 10.10.10.1/32 persistent-keepalive 25
+br wg set wg0 listen-port 51820 private-key "$r/tmp/k" peer "$(wg show wgway public-key)" endpoint '[2001:db8:1::1]:51820' allowed-ips 10.10.10.1/32,100.64.0.0/10,192.168.1.0/24 persistent-keepalive 25
 br ip addr add 10.10.10.2/24 dev wg0
 br ip link set wg0 mtu 1280
 br ip link set wg0 up
+br ip route add 100.64.0.0/10 dev wg0
 sleep 1
 wg show wgway endpoints
 ip -6 route show
@@ -194,8 +199,7 @@ ts ping -c 3 -W 1 10.60.2.2 || {
  grep -Ei 'drop|filter|192.168.2|deny|fail|invalid' "$d/gw.log" "$d/ts.log" |tail -30
  trap - EXIT; exit 1
 }
-echo 'IPv6 WireGuard transit and IPv4 SNAT verified'
-if [ "${4:-}" = "console" ];then ow nft list chain inet fw4 waygate_ts_nat | grep -E "packets [1-9]"; finish_console;fi
+echo 'IPv6 WireGuard transit and IPv4 source preservation verified'
 ts ping -M do -s 1252 -c 3 -i .2 -W 2 10.60.2.2
 if ts ping -M do -s 1253 -c 1 -W 1 10.60.2.2; then echo "Unexpectedly exceeded MTU";exit 1;fi
 sv ./work/echo server &
@@ -211,4 +215,5 @@ grep -q '"ok"' "$r/tmp/rev"
 ow fw4 print|grep 'ipv6 udp dport 51820'
 echo 'Rollback verified'
 source tests/mesh.sh
+if [ "${4:-}" = console ];then finish_console;fi
 if [ "${4:-}" = "browser" ] || [ "${4:-}" = "package" ];then live status </dev/null;fi

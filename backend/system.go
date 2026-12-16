@@ -27,8 +27,8 @@ const netfile = "/etc/config/network"
 const fwfile = "/etc/config/firewall"
 
 type Bundle struct {
-	Net, FW, Data []byte
-	TS            Tail
+	Net, FW, Data, Include []byte
+	TS                     Tail
 }
 type Record struct {
 	Before  Bundle
@@ -225,11 +225,12 @@ func readBundle() (Bundle, error) {
 	if b.Data, e = os.ReadFile(store); e != nil && !os.IsNotExist(e) {
 		return b, e
 	}
+	b.Include = get(fwInclude)
 	b.TS = tail()
 	return b, nil
 }
 func revision(b Bundle) string {
-	return hash([]any{b.Net, b.FW, b.Data, b.TS.Routes, b.TS.Ready, b.TS.SNAT, b.TS.Stateful, b.TS.Accept, b.TS.DNS, b.TS.Controller, b.TS.IP, b.TS.Host, b.TS.NodePrefs, b.TS.Suffix, hash(get("/etc/config/tailscale")), hash(get("/etc/config/dhcp")), hash(get(initTS))})
+	return hash([]any{b.Net, b.FW, b.Data, b.Include, b.TS.Routes, b.TS.Ready, b.TS.SNAT, b.TS.Stateful, b.TS.Accept, b.TS.DNS, b.TS.Controller, b.TS.IP, b.TS.Host, b.TS.NodePrefs, b.TS.Suffix, hash(get("/etc/config/tailscale")), hash(get("/etc/config/dhcp")), hash(get(initTS))})
 }
 
 var managed = regexp.MustCompile(`^(network|firewall)\.(wgway|wayg_[A-Za-z0-9_]+)(?:\.|=)`)
@@ -328,6 +329,7 @@ func load() (State, Bundle, error) {
 		}
 		s.Exists = true
 		s.Config = saved.Config
+		s.PinnedLAN = saved.PinnedLAN
 	}
 	s.ManagedRoutes = published(s.Config)
 	stamp, _, zones, err := inventory("/etc/config")
@@ -381,10 +383,11 @@ func load() (State, Bundle, error) {
 }
 func preflight(s State, c Config) (Plan, error) {
 	if mesh(c) && s.Service.FW4Managed {
-		return Plan{}, fmt.Errorf("请先恢复 Tailscale 自动管理")
-	}
-	if mesh(c) && s.Service.AutoFirewall {
-		return Plan{}, fmt.Errorf("请先撤销通用防火墙规则，再启用双向组网")
+		if !s.Service.AutoFirewall || s.TS.NetfilterMode != 0 || !s.TS.SNAT || s.TS.Stateful || usingExit(s.TS) {
+			return Plan{}, fmt.Errorf("接管配置不一致，请检查 fw4 区域、远端出口与转发策略")
+		}
+	} else if mesh(c) && s.Service.AutoFirewall {
+		return Plan{}, fmt.Errorf("请先在 Tailscale 页面选择交给 WayGate 管理")
 	}
 	if len(published(c)) > 0 && s.TS.ShieldsUp {
 		return Plan{}, fmt.Errorf("请先关闭 Tailscale 入站隔离")

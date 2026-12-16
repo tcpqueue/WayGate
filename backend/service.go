@@ -336,7 +336,8 @@ func tailBinding(fw, net string) bool {
 	}
 	return strings.Contains(fw, "wgtail")
 }
-func removeZone(before string) (string, error) {
+func removeZone(before string) (string, error) { return stripZone(before, zoneBlock) }
+func stripZone(before, template string) (string, error) {
 	// Compare full canonical sections before removing any of them.
 	normalize := func(text string) string { return strings.Join(strings.Fields(text), " ") }
 	section := regexp.MustCompile(`(?m)^\s*config[ \t]+`)
@@ -351,7 +352,7 @@ func removeZone(before string) (string, error) {
 		return append(out, text[start:])
 	}
 	expected := map[string]bool{}
-	template := zoneBlock
+
 	if strings.Contains(before, "'wgtail_wan'") {
 		template += wanBlock
 	}

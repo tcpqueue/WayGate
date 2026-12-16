@@ -35,18 +35,7 @@ func render(c Config, key string) (string, string) {
 	}
 	if c.Enabled {
 		f.WriteString("\nconfig zone 'wayg_zone'\n option name 'wgate'\n list device 'wgway'\n option input 'REJECT'\n option output 'ACCEPT'\n option forward 'REJECT'\n option mtu_fix '1'\n")
-		dest := branches(c)
-		if mesh(c) {
-			f.WriteString(meshRules(c))
-		} else if len(dest) > 0 {
-			f.WriteString(" option masq '1'\n list masq_src '100.64.0.0/10'\n")
-			for _, d := range dest {
-				fmt.Fprintf(&f, " list masq_dest '%s'\n", d)
-			}
-			for i, d := range dest {
-				fmt.Fprintf(&f, "\nconfig rule 'wayg_f%d'\n option name 'WayGate-Subnet-%d'\n option src '*'\n option device 'tailscale0'\n option direction 'in'\n option dest 'wgate'\n option proto 'all'\n option family 'ipv4'\n option src_ip '100.64.0.0/10'\n option dest_ip '%s'\n option target 'ACCEPT'\n", i, i, d)
-			}
-		}
+		f.WriteString(meshRules(c))
 		if c.WAN != "closed" {
 			fmt.Fprintf(&f, "\nconfig rule 'wayg_input'\n option name 'WayGate-WireGuard'\n option src '%s'\n option proto 'udp'\n option dest_port '%d'\n option family '%s'\n option target 'ACCEPT'\n", c.Zone, c.Port, c.WAN)
 		}
@@ -130,7 +119,7 @@ func stage(b Bundle, c Config) (Bundle, error) {
 		return b, e
 	}
 	var orig *Policy
-	if mesh(c) {
+	if mesh(c) && len(b.Include) == 0 {
 		var old Saved
 		_ = json.Unmarshal(b.Data, &old)
 		orig = old.Original
@@ -141,6 +130,33 @@ func stage(b Bundle, c Config) (Bundle, error) {
 	next := Saved{Config: c, Stamp: stamp, Original: orig}
 	if !c.Enabled {
 		next.DormantKey = k
+	}
+	var prev Saved
+	_ = json.Unmarshal(b.Data, &prev)
+	if mesh(c) {
+		if c.LAN == prev.PinnedLAN || (!slices.Contains(published(prev.Config), c.LAN) && slices.Contains(b.TS.Routes, c.LAN)) {
+			next.PinnedLAN = c.LAN
+		}
+	}
+	if len(b.Include) > 0 {
+		if string(b.Include) != managedRules(prev.Config) {
+			return b, fmt.Errorf("接管文件已修改，拒绝覆盖")
+		}
+		if mesh(prev.Config) != mesh(c) {
+			old, newZone := zoneBlock, hubZone()
+			if mesh(prev.Config) {
+				old, newZone = newZone, old
+			}
+			base, e := stripZone(string(b.FW), old)
+			if e != nil {
+				return b, e
+			}
+			if strings.Contains(string(b.FW), "'wgtail_wan'") {
+				newZone += wanBlock
+			}
+			b.FW = []byte(base + "\n" + newZone)
+		}
+		b.Include = []byte(managedRules(c))
 	}
 	b.Data = encode(next)
 	return b, nil
@@ -234,6 +250,11 @@ func install(b Bundle, changeTS bool) error {
 	if len(b.Net) == 0 || len(b.FW) == 0 {
 		return fmt.Errorf("快照为空")
 	}
+	if len(b.Include) > 0 {
+		if e := atomic(fwInclude, b.Include); e != nil {
+			return e
+		}
+	}
 	if e := atomic(netfile, b.Net); e != nil {
 		return e
 	}
@@ -308,10 +329,11 @@ func apply(s State, b Bundle, c Config, p Plan) error {
 	if e != nil {
 		return e
 	}
-	if mesh(c) {
+	// Managed fw4 selects NAT per destination without changing global preferences.
+	if !s.Service.FW4Managed && mesh(c) {
 		after.TS.SNAT = false
 		after.TS.Stateful = false
-	} else if mesh(s.Config) {
+	} else if !s.Service.FW4Managed && mesh(s.Config) {
 		var saved Saved
 		_ = json.Unmarshal(b.Data, &saved)
 		if saved.Original == nil {
@@ -336,9 +358,7 @@ func apply(s State, b Bundle, c Config, p Plan) error {
 	return transact(b, after, changed, fmt.Sprintf("应用配置 · %d 个分支 · %d 条发布 · %d 条静态路由", len(c.Peers), len(published(c)), len(c.Static)))
 }
 func undo(s State, b Bundle) error {
-	if s.Service.FW4Managed {
-		return fmt.Errorf("请先恢复 Tailscale 自动管理再回滚")
-	}
+
 	var rec Record
 	if !s.Restore || json.Unmarshal(get(last), &rec) != nil || s.Revision != rec.After {
 		return fmt.Errorf("无可用快照或外部配置已变化")
