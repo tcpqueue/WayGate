@@ -79,7 +79,7 @@ func install(reader *bufio.Reader) error {
 	if e != nil {
 		return e
 	}
-	filename := "luci-app-waygate-0.3.0-r7-" + arch + ".apk"
+	filename := "luci-app-waygate-0.3.0-r8-" + arch + ".apk"
 	data, e := os.ReadFile(filepath.Join(filepath.Dir(exe), "apk", filename))
 	if e != nil {
 		return fmt.Errorf("未找到 %s，请先完整解压安装包", filename)
